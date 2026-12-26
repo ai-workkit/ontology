@@ -8,6 +8,7 @@
 - 액션 유형을 `actions/<id>.yaml` 파일 하나로 적는 형식 `action_type.v1`을 JSON Schema로 고정함
 - `ontology lint actions`가 `docs/design/action-types.md` 「필드 규칙」 위반을 정해진 오류로 거부함
 - `ontology_edits`는 `writer: action`이고 `deprecated`가 아닌 속성과 링크만 쓸 수 있음
+- 대상, 파라미터, 검증 규칙도 `deprecated`인 정의를 쓸 수 없음(「규칙이 읽는 정의」)
 - bot-guard 핸들러 목록, bot-runtime 봇 정의의 `actions`와 대조함
 
 ## 범위 밖
@@ -185,6 +186,38 @@
 - `mute_of` 링크가 둘 이상인 음소거는 N:1을 어긴 상태라 거부함
 - 저장소 오류, 값이 없는 파라미터, 구현되지 않은 규칙은 거부 코드가 없는 오류로 끝나고 통과하지 않음
 - 단계에 `execute`가 없는 규칙의 사례는 실행기 대조에서 제외함
+
+### 규칙이 읽는 정의
+
+`deprecated`인 유형, 링크, 속성은 조회에 없는 것이라 액션이 쓰면 `ref_deprecated`로 거부함. 보는 자리는 셋임.
+
+- `target.object_type`, `parameters[].object_types`의 유형
+- `validation[].rule.args`가 가리키는 파라미터의 유형
+- 아래 표의 규칙이 파라미터 밖에서 읽는 유형, 링크, 속성. 자리는 `/validation/<i>/rule/name`
+
+한 유형이 여러 자리에 있으면 자리마다 오류가 남. 편집의 `edit_deprecated`와도 함께 남. 유형이 `deprecated`면 그 속성의 오류는 덧붙이지 않음.
+
+| 함수 | 읽는 정의 |
+|---|---|
+| `no_active_overlap` | `IpBlock`(`cidr`, `removed_at`) |
+| `pr_of_run` | `BotRun`, `run_on` |
+| `head_sha_current` | `PullRequest.head_sha` |
+| `attachment_paths_changed` | `PullRequest.changed_paths_ref` |
+| `once_per_run` | `Proposal`, `proposed_in`, `proposal_targets` |
+| `no_open_duplicate` | `Issue`(`status_category`), `Proposal`(`params`, `status`) |
+| `check_run_passed` | `CheckRun`의 `head_sha`, `conclusion`, `completed_at` |
+| `digest_running` | `Deploy`(`env`, `image_digest`, `result`, `finished_at`, `rolled_back_at`), `deploy_of` |
+| `digest_deployed_before` | `Deploy`(`env`, `image_digest`, `result`), `deploy_of` |
+| `no_open_incident` | `Incident`(`severity`, `resolved_at`), `Alert`, `Endpoint`, `incident_from`, `alert_on`, `endpoint_of` |
+| `matchers_single_alert` | `Alert.rule` |
+| `slo_alert_has_incident` | `Alert.severity`, `Service`(`tier`), `Endpoint`, `Incident`(`resolved_at`), `alert_on`, `endpoint_of`, `incident_from` |
+| `active_mutes_max` | `Mute`(`until`), `Service`, `Endpoint`, `Repo`, `Team`, `mute_of`, `alert_on`, `endpoint_of`, `service_in_repo`, `repo_owned_by` |
+| `mute_of_alert` | `mute_of` |
+| `review_of_pr` | `Execution`(`external_ref`), `Proposal`(`action_type`), `execution_of`, `proposal_targets` |
+
+- 표에 없는 함수는 파라미터와 설정 밖의 정의를 읽지 않음
+- `mute_of_alert` 말고는 아직 구현이 없어 「통과 조건」에서 옮긴 것임. 구현할 때(#31) 읽는 것이 다르면 이 표와 `defs/action.go`의 `ruleReads`를 함께 고침
+- 정의 집합에 없는 이름은 보지 않음
 
 ### 온톨로지 편집
 
@@ -791,6 +824,7 @@ unblock_ip 03628c0f6ad65820
 | `rule_stages` | 단계가 함수의 단계와 다름. 적은 순서는 보지 않음 | `V/stages` |
 | `edit_writer` | 쓰는 쪽이 `action`이 아닌 속성, 유형(`create`), 링크 | `E/set/<속성>`, `E/create`, `E/link` |
 | `edit_deprecated` | `deprecated`인 속성, 유형(`create`, `update`, 링크 끝의 파라미터), 링크 | `E/set/<속성>`, `E/create`, `E/update`, `E/from/param`·`E/to/param`, `E/link` |
+| `ref_deprecated` | `deprecated`인 유형을 대상이나 파라미터, 규칙 인자에 씀. 규칙이 읽는 유형, 링크, 속성이 `deprecated`임 | `/target/object_type`, `/parameters/<i>/object_types/<j>`, `V/rule/args/<인자>`, `V/rule/name` |
 | `edit_common` | `set`에 공통 속성 | `E/set/<속성>` |
 | `edit_audit` | 감사 기록 유형을 만들거나 고침, 그 유형에서 나가는 링크 | `E/create`, `E/update`, `E/from` |
 | `unknown_property` | 유형에 없는 속성 | `E/set/<속성>` |
@@ -994,6 +1028,8 @@ unblock_ip 03628c0f6ad65820
 | `deprecated` 편집 거부 | 속성의 `deprecated` 비교 | `TestActionInvalid/edit_deprecated_property`, `edit_update_deprecated_property` |
 | `deprecated` 편집 거부 | 유형의 `deprecated` 비교(`create`, `update`, 링크 끝) | `TestActionInvalid/edit_create_deprecated_object`, `edit_update_deprecated_object`, `edit_link_from_deprecated_object`, `edit_link_to_deprecated_object` |
 | `deprecated` 편집 거부 | 링크의 `deprecated` 비교 | `TestActionInvalid/edit_deprecated_link` |
+| `deprecated` 참조 거부 | 대상, 파라미터, 규칙 인자의 유형 비교 | `TestActionDeprecatedRefs` |
+| `deprecated` 참조 거부 | 규칙이 읽는 유형, 링크, 속성 비교 | `TestActionRuleReadsDeprecated` |
 | 감사 기록 위조 거부 | 감사 유형 비교 | `TestActionInvalid/edit_audit_object`, `edit_audit_link` |
 | 등록된 규칙만 | 규칙 이름 조회 | `TestActionInvalid/rule_unknown` |
 | 실행 직전 재검증 유지 | 단계 비교 | `TestActionInvalid/rule_execute_dropped`, `rule_execute_needs_store` |

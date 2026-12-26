@@ -285,6 +285,12 @@ func TestActionInvalid(t *testing.T) {
 	firstEdit := func(line string) []string { return []string{editsKey, editsKey + "  - " + line + "\n"} }
 	rep := func(pairs ...string) []string { return pairs }
 	noApproval := []string{"approvals: 1, approver_roles: [security-approver]", "approvals: 0, approver_roles: []"}
+	// 편집에 쓴 파라미터의 유형이 deprecated면 파라미터 자리의 오류도 함께 나옴.
+	alsoParameter := map[string]string{
+		"edit_update_deprecated_object":    "/parameters/1/object_types/0",
+		"edit_link_from_deprecated_object": "/parameters/2/object_types/0",
+		"edit_link_to_deprecated_object":   "/parameters/1/object_types/1",
+	}
 
 	cases := []struct {
 		name, base string
@@ -464,7 +470,11 @@ func TestActionInvalid(t *testing.T) {
 			files := baseActions()
 			file := "actions/" + tc.base + ".yaml"
 			files[file] = yamlFile(replaced(t, string(files[file].Data), tc.pairs...))
-			wantProblems(t, files, file+"#"+tc.at+": "+tc.code)
+			want := []string{file + "#" + tc.at + ": " + tc.code}
+			if at := alsoParameter[tc.name]; at != "" {
+				want = append(want, file+"#"+at+": ref_deprecated")
+			}
+			wantProblems(t, files, want...)
 		})
 	}
 }
@@ -984,4 +994,156 @@ func TestActionBotsSingleDocument(t *testing.T) {
 			t.Errorf("%q: %v, %v", body, bots, err)
 		}
 	}
+}
+
+// deprecate는 유형, 「유형.속성」, 링크 중 name 하나를 deprecated로 표시함.
+func deprecate(t *testing.T, set Set, name string) {
+	t.Helper()
+	typ, prop, isProperty := strings.Cut(name, ".")
+	if isProperty {
+		p, ok := set.Objects[typ].Properties[prop]
+		if !ok {
+			t.Fatalf("없는 속성: %s", name)
+		}
+		p.Deprecated = true
+		set.Objects[typ].Properties[prop] = p
+		return
+	}
+	if o, ok := set.Objects[name]; ok {
+		o.Deprecated = true
+		set.Objects[name] = o
+		return
+	}
+	l, ok := set.Links[name]
+	if !ok {
+		t.Fatalf("없는 유형·링크: %s", name)
+	}
+	l.Deprecated = true
+	set.Links[name] = l
+}
+
+func deprecatedProblems(t *testing.T, fsys fs.FS, set Set) Problems {
+	t.Helper()
+	_, err := newActionValidator(t).LoadActions(fsys, set)
+	var ps Problems
+	if err != nil && !errors.As(err, &ps) {
+		t.Fatalf("Problems가 아님: %v", err)
+	}
+	return ps
+}
+
+func TestActionDeprecatedRefs(t *testing.T) {
+	const comment = "actions/post_review_comment.yaml"
+	const block = "actions/block_ip.yaml"
+	notMarked := ruleCalls()["evidence_not_marked"]
+	prOfRun := ruleCalls()["pr_of_run"]
+	cases := []struct {
+		name, typ string
+		fsys      fs.FS
+		want      []string
+	}{
+		{"target_and_parameter", "PullRequest", fstest.MapFS{comment: yamlFile(reviewComment)}, []string{
+			comment + "#/parameters/0/object_types/0: ref_deprecated",
+			comment + "#/target/object_type: ref_deprecated",
+		}},
+		{"second_object_type", "Incident", baseActions(), []string{
+			block + "#/ontology_edits/1/to/param: edit_deprecated",
+			block + "#/parameters/3/object_types/1: ref_deprecated",
+		}},
+		{"rule_ref_arg", "PullRequest", ruleAction(t, "pr_of_run", prOfRun.args, prOfRun.stages), []string{
+			"actions/probe.yaml#/parameters/10/object_types/0: ref_deprecated",
+			"actions/probe.yaml#/parameters/9/object_types/0: ref_deprecated",
+			probeRule + "/rule/args/pr: ref_deprecated",
+		}},
+		{"rule_object_arg", "Incident", ruleAction(t, "evidence_not_marked", notMarked.args, notMarked.stages), []string{
+			"actions/probe.yaml#/parameters/8/object_types/1: ref_deprecated",
+			probeRule + "/rule/args/param: ref_deprecated",
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			set := actionSet(t)
+			deprecate(t, set, tc.typ)
+			ps := deprecatedProblems(t, tc.fsys, set)
+			if got := where(ps); !slices.Equal(got, tc.want) {
+				t.Errorf("오류 %q, 원함 %q", got, tc.want)
+			}
+			for _, p := range ps {
+				if !strings.HasSuffix(p.Message, ": "+tc.typ) {
+					t.Errorf("오류에 이름이 없음: %s", p)
+				}
+			}
+		})
+	}
+}
+
+// 운영 정의의 유형과 링크를 하나씩 deprecated로 바꿔, 규칙이 읽는 것이면 거부하는지 봄.
+func TestActionRuleReadsDeprecated(t *testing.T) {
+	want := map[string][]string{
+		"no_active_overlap":        {"IpBlock", "IpBlock.cidr", "IpBlock.removed_at"},
+		"pr_of_run":                {"BotRun", "run_on"},
+		"head_sha_current":         {"PullRequest.head_sha"},
+		"attachment_paths_changed": {"PullRequest.changed_paths_ref"},
+		"once_per_run":             {"Proposal", "proposed_in", "proposal_targets"},
+		"no_open_duplicate":        {"Issue", "Issue.status_category", "Proposal", "Proposal.params", "Proposal.status"},
+		"check_run_passed":         {"CheckRun.head_sha", "CheckRun.conclusion", "CheckRun.completed_at"},
+		"digest_running": {"Deploy", "deploy_of", "Deploy.env", "Deploy.image_digest", "Deploy.result",
+			"Deploy.finished_at", "Deploy.rolled_back_at"},
+		"digest_deployed_before": {"Deploy", "deploy_of", "Deploy.env", "Deploy.image_digest", "Deploy.result"},
+		"no_open_incident": {"Incident", "Incident.severity", "Incident.resolved_at", "incident_from",
+			"Alert", "alert_on", "Endpoint", "endpoint_of"},
+		"matchers_single_alert": {"Alert.rule"},
+		"slo_alert_has_incident": {"Alert.severity", "alert_on", "Endpoint", "endpoint_of", "Service", "Service.tier",
+			"Incident", "Incident.resolved_at", "incident_from"},
+		"active_mutes_max": {"Mute", "Mute.until", "mute_of", "alert_on", "Endpoint", "endpoint_of", "Service",
+			"service_in_repo", "Repo", "repo_owned_by", "Team"},
+		"mute_of_alert": {"mute_of"},
+		"review_of_pr": {"Execution", "Execution.external_ref", "execution_of", "Proposal", "Proposal.action_type",
+			"proposal_targets"},
+	}
+	if !maps.EqualFunc(ruleReads, want, slices.Equal) {
+		t.Fatalf("규칙이 읽는 정의 %v, 원함 %v", ruleReads, want)
+	}
+	load := func(t *testing.T) Set {
+		t.Helper()
+		set, err := newValidator(t).LoadSet(os.DirFS(".."))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return set
+	}
+	calls := ruleCalls()
+	for rule, reads := range want {
+		for _, read := range reads {
+			t.Run(rule+"/"+read, func(t *testing.T) {
+				fsys := ruleAction(t, rule, calls[rule].args, calls[rule].stages)
+				set := load(t)
+				if ps := deprecatedProblems(t, fsys, set); len(ps) != 0 {
+					t.Fatalf("바꾸기 전에 실패함: %v", ps)
+				}
+				deprecate(t, set, read)
+				var got []Problem
+				for _, p := range deprecatedProblems(t, fsys, set) {
+					if p.Pointer == "/validation/0/rule/name" {
+						got = append(got, p)
+					}
+				}
+				if len(got) != 1 || got[0].Code != "ref_deprecated" || !strings.HasSuffix(got[0].Message, ": "+read) {
+					t.Errorf("오류 %v", got)
+				}
+			})
+		}
+	}
+	// 유형이 deprecated면 속성의 오류를 덧붙이지 않음.
+	t.Run("property_of_deprecated_type", func(t *testing.T) {
+		set := load(t)
+		deprecate(t, set, "PullRequest")
+		deprecate(t, set, "PullRequest.head_sha")
+		call := calls["head_sha_current"]
+		for _, p := range deprecatedProblems(t, ruleAction(t, "head_sha_current", call.args, call.stages), set) {
+			if p.Pointer == "/validation/0/rule/name" {
+				t.Errorf("덧붙은 오류: %s", p)
+			}
+		}
+	})
 }
