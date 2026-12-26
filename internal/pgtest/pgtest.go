@@ -13,9 +13,10 @@ import (
 )
 
 // 배포에서 쓰는 도구와 역할. 도구의 다음 판은 TLS 서버를 요구해 이 판을 씀. 권한을 맞추는 단계는 아래에서 직접 실행함.
+// botDeploy 뒤에 bot-deploy의 sql/이 바뀌면 tools/deploysql/check.sh의 정기 검사가 실패함.
 const (
 	botMigrate = "github.com/bot-loop/bot-deploy/tools/migrate@43f526c95851ebc7f3adbe53b419ab9078922230"
-	botDeploy  = "github.com/bot-loop/bot-deploy@249534ca9c9781b3b252c5df3c5fa51fd2b32485"
+	botDeploy  = "github.com/bot-loop/bot-deploy@1f838ac859e3bcfaed7e5d3cd9a91974a9e94ae9"
 )
 
 const (
@@ -56,9 +57,8 @@ func Denied(t *testing.T, user, sql string) {
 	}
 }
 
-// Deploy는 bot-deploy의 순서대로 역할, 마이그레이션, 접속 권한을 적용함.
-// 역할은 서버 전체에 생기므로 버려도 되는 서버에서만 실행함. 같은 이름의 DB가 있으면 실패함.
-func Deploy(t *testing.T) {
+// botDeployFile은 고정한 bot-deploy에서 파일의 경로를 돌려줌.
+func botDeployFile(t *testing.T, name string) string {
 	t.Helper()
 	var module struct{ Dir string }
 	download, err := exec.Command("go", "mod", "download", "-json", botDeploy).Output()
@@ -68,6 +68,20 @@ func Deploy(t *testing.T) {
 	if err := json.Unmarshal(download, &module); err != nil {
 		t.Fatal(err)
 	}
+	return filepath.Join(module.Dir, name)
+}
+
+// DeployGrants는 bot-deploy의 접속 권한 SQL을 DB 소유자로 실행함. 배포의 마지막 단계임.
+func DeployGrants(t *testing.T) {
+	t.Helper()
+	Run(t, As(Owner, "-f", botDeployFile(t, "sql/roles/ontology.sql")))
+}
+
+// Deploy는 bot-deploy의 순서대로 역할, 마이그레이션, 접속 권한을 적용함.
+// 역할은 서버 전체에 생기므로 버려도 되는 서버에서만 실행함. 같은 이름의 DB가 있으면 실패함.
+func Deploy(t *testing.T) {
+	t.Helper()
+	createRoles := botDeployFile(t, "sql/roles/create/ontology.sql")
 	bin := t.TempDir()
 	install := exec.Command("go", "install", botMigrate)
 	install.Env = append(os.Environ(), "GOBIN="+bin)
@@ -77,9 +91,9 @@ func Deploy(t *testing.T) {
 	t.Cleanup(func() {
 		Run(t, psql("-d", "postgres", "-c", "DROP DATABASE "+Database))
 		Run(t, psql("-d", "postgres", "-c", `DO $$ DECLARE r name; BEGIN
-			FOR r IN SELECT rolname FROM pg_roles WHERE rolname LIKE 'ontology%' LOOP EXECUTE format('DROP ROLE %I', r); END LOOP; END $$`))
+			FOR r IN SELECT rolname FROM pg_roles WHERE rolname LIKE 'ontology%' OR rolname = 'action_audit' LOOP EXECUTE format('DROP ROLE %I', r); END LOOP; END $$`))
 	})
-	roles := psql("-d", "postgres", "-f", filepath.Join(module.Dir, "sql/roles/create/ontology.sql"))
+	roles := psql("-d", "postgres", "-f", createRoles)
 	roles.Env = os.Environ()
 	for _, name := range []string{Owner, "ontology_analyst", "ontology_api", "ontology_derive", "ontology_sync"} {
 		roles.Env = append(roles.Env, "PASSWORD_"+name+"="+Password)
@@ -96,5 +110,5 @@ func Deploy(t *testing.T) {
 	up.Env = append(os.Environ(), "MIGRATE_SERVICE=ontology", "MIGRATE_RELEASE=test", "MIGRATE_PASSWORD_FILE="+secret,
 		"PGDATABASE="+Database, "PGUSER="+Owner)
 	Run(t, up)
-	Run(t, As(Owner, "-f", filepath.Join(module.Dir, "sql/roles/ontology.sql")))
+	DeployGrants(t)
 }

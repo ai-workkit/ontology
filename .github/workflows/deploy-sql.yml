@@ -1,0 +1,20 @@
+# internal/pgtest가 고정한 커밋 뒤에 bot-deploy의 sql/이 바뀌면 실패해 알림
+name: deploy-sql
+
+on:
+  schedule:
+    - cron: "17 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: tools/deploysql/check.sh

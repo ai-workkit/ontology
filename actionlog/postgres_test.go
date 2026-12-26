@@ -41,6 +41,7 @@ func TestPostgres(t *testing.T) {
 	t.Run("변조", testTamperedChain)
 	t.Run("본문_변조", testTamperedBody)
 	t.Run("권한", testPrivileges)
+	t.Run("배포_권한", testDeployPrivileges)
 }
 
 // connect는 그 역할의 비밀번호로 접속함. 테스트가 끝나면 닫힘.
@@ -583,4 +584,43 @@ func testPrivileges(t *testing.T) {
 		t.Errorf("%s가 부를 수 있는 함수 %q", api, callable)
 	}
 	expectBreaks(t, owner, Point{}, nil, true)
+}
+
+// bot-deploy의 접속 권한 SQL은 마이그레이션이나 손으로 준 권한이 있어도 액션 기록 표의 수정·삭제를 거두고,
+// pgAudit이 기록할 기준을 action_audit에 줌.
+func testDeployPrivileges(t *testing.T) {
+	owner := connect(t, pgtest.Owner)
+	journals := []string{"obj_proposal", "obj_approval", "obj_execution", "obj_outcome", "proposal_event", "action_ref", "action_log", "action_log_head"}
+	services := query[string](t, owner, `SELECT rolname::text FROM pg_roles WHERE rolname LIKE 'ontology\_%' ORDER BY 1`)
+	if !slices.Contains(services, api) || !slices.Contains(services, "ontology_sync_github") {
+		t.Fatalf("서비스 역할 %q", services)
+	}
+	writable := func() []string {
+		return query[string](t, owner, `SELECT r || ' ' || p || ' ' || j
+			FROM unnest($1::text[]) r, unnest($2::text[]) j, unnest('{UPDATE,DELETE,TRUNCATE}'::text[]) p
+			WHERE CASE p WHEN 'UPDATE' THEN has_any_column_privilege(r, j, p) ELSE has_table_privilege(r, j, p) END
+			ORDER BY 1`, services, journals)
+	}
+	if got := writable(); len(got) > 0 {
+		t.Errorf("배포한 뒤의 권한 %q", got)
+	}
+	all := strings.Join(journals, ", ")
+	must(t, owner, "GRANT UPDATE, DELETE, TRUNCATE ON "+all+" TO PUBLIC, "+strings.Join(services, ", "))
+	must(t, owner, "GRANT UPDATE (status) ON obj_proposal TO "+api)
+	if got, want := len(writable()), len(services)*len(journals)*3; got != want {
+		t.Fatalf("손으로 준 권한 %d개, 원함 %d", got, want)
+	}
+	pgtest.DeployGrants(t)
+	if got := writable(); len(got) > 0 {
+		t.Errorf("권한 SQL을 다시 적용한 뒤의 권한 %q", got)
+	}
+
+	audited := query[string](t, owner, `SELECT p || ' ' || j FROM unnest($1::text[]) j, unnest('{INSERT,UPDATE,DELETE}'::text[]) p
+		WHERE NOT has_table_privilege('action_audit', j, p) ORDER BY 1`, journals)
+	if len(audited) > 0 {
+		t.Errorf("action_audit에 없는 권한 %q", audited)
+	}
+	if login := query[bool](t, owner, "SELECT rolcanlogin FROM pg_roles WHERE rolname = 'action_audit'"); !slices.Equal(login, []bool{false}) {
+		t.Errorf("action_audit의 로그인 %v", login)
+	}
 }
