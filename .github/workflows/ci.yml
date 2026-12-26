@@ -37,6 +37,7 @@ jobs:
         image: postgres:18.7
         env:
           POSTGRES_PASSWORD: ci
+          TZ: Asia/Seoul # 접속의 시간대를 고정하지 않은 코드와 테스트가 드러나도록 UTC가 아닌 값
         ports: ["127.0.0.1::5432"]
         options: --health-cmd pg_isready --health-interval 2s --health-retries 30
     steps:

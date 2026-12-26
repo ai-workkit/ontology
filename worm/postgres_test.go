@@ -617,6 +617,7 @@ func everything(t *testing.T, c *s3.Client, bucket string) string {
 
 func testPersonalData(t *testing.T) {
 	a, b, owner, writer := newArchive(t), newBodies(t), fresh(t), connect(t, api)
+	must(t, owner, "SET timezone = 'UTC'") // 트리거가 해시한 본문과 아래 action_body의 시각 표기를 맞춤
 	const name, phone = "가나다 홍길동", "010-0000-1234"
 	must(t, writer, `INSERT INTO obj_proposal (id, source_system, source_version, observed_at, markings, action_type, requested_by, params, reason)
 		VALUES ('proposal:pii', 'api', '1', now(), '{}', 'block_ip', 'person:1', '{"name": "`+name+`"}', '`+name+` `+phone+`')`,
@@ -627,6 +628,11 @@ func testPersonalData(t *testing.T) {
 	traces := []string{name, phone, "proposal:pii", "proposal_event:pii", "approval:pii"}
 	if text := everything(t, b.Client, b.Bucket); !strings.Contains(text, name) || !strings.Contains(text, phone) || !strings.Contains(text, "approval:pii") {
 		t.Fatal("본문 백업에 넣은 글이 없어 아래 검색이 아무것도 확인하지 못함")
+	}
+	// 아래에서 찾는 본문이 트리거가 해시한 본문과 다르면 백업에 원문의 해시가 남아도 통과함
+	if got := rowText(t, owner, `SELECT count(*)::text FROM obj_proposal p JOIN action_ref r ON r.record_id = p.id JOIN action_log l USING (ref)
+		WHERE l.digest = sha256(r.salt || convert_to(action_body('proposal', to_jsonb(p)), 'UTF8'))`); got[0] != "2" {
+		t.Fatalf("솔트와 본문으로 다시 계산한 해시가 연쇄와 맞는 제안 %s개, 원함 2", got[0])
 	}
 	for _, body := range append(rowText(t, owner, "SELECT action_body('proposal', to_jsonb(p)) FROM obj_proposal p"), traces...) {
 		sum := sha256.Sum256([]byte(body))
