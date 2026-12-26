@@ -252,6 +252,32 @@ var rules = map[string]ruleSpec{
 	"review_of_pr":           readsStore(map[string]argCheck{"review_id": paramOf("string"), "pr": refTo("PullRequest")}),
 }
 
+// ruleReads는 규칙이 파라미터 밖에서 읽는 정의임. deprecated면 조회에 없는 것이라 그 규칙을 쓰는 액션을 거부함.
+// 「유형」, 「유형.속성」, 「링크」(소문자로 시작) 중 하나. 파라미터의 유형은 인자를 보는 쪽이 따로 검사함.
+// 규칙을 구현하거나 읽는 것을 바꾸면 계약의 「규칙이 읽는 정의」 표와 함께 고침.
+var ruleReads = map[string][]string{
+	"no_active_overlap":        {"IpBlock", "IpBlock.cidr", "IpBlock.removed_at"},
+	"pr_of_run":                {"BotRun", "run_on"},
+	"head_sha_current":         {"PullRequest.head_sha"},
+	"attachment_paths_changed": {"PullRequest.changed_paths_ref"},
+	"once_per_run":             {"Proposal", "proposed_in", "proposal_targets"},
+	"no_open_duplicate":        {"Issue", "Issue.status_category", "Proposal", "Proposal.params", "Proposal.status"},
+	"check_run_passed":         {"CheckRun.head_sha", "CheckRun.conclusion", "CheckRun.completed_at"},
+	"digest_running": {"Deploy", "deploy_of", "Deploy.env", "Deploy.image_digest", "Deploy.result",
+		"Deploy.finished_at", "Deploy.rolled_back_at"},
+	"digest_deployed_before": {"Deploy", "deploy_of", "Deploy.env", "Deploy.image_digest", "Deploy.result"},
+	"no_open_incident": {"Incident", "Incident.severity", "Incident.resolved_at", "incident_from",
+		"Alert", "alert_on", "Endpoint", "endpoint_of"},
+	"matchers_single_alert": {"Alert.rule"},
+	"slo_alert_has_incident": {"Alert.severity", "alert_on", "Endpoint", "endpoint_of", "Service", "Service.tier",
+		"Incident", "Incident.resolved_at", "incident_from"},
+	"active_mutes_max": {"Mute", "Mute.until", "mute_of", "alert_on", "Endpoint", "endpoint_of", "Service",
+		"service_in_repo", "Repo", "repo_owned_by", "Team"},
+	"mute_of_alert": {"mute_of"},
+	"review_of_pr": {"Execution", "Execution.external_ref", "execution_of", "Proposal", "Proposal.action_type",
+		"proposal_targets"},
+}
+
 // RuleNames는 등록된 규칙 함수 이름을 이름순으로 돌려줌.
 func RuleNames() []string {
 	return sortedKeys(rules)
@@ -364,6 +390,37 @@ func (c *actionChecker) knownType(at, name string) (Object, bool) {
 	return o, ok
 }
 
+// liveType은 name이 deprecated 유형이면 ref_deprecated를 남김. 없는 유형은 보지 않음.
+func (c *actionChecker) liveType(at, name string) {
+	if c.set.Objects[name].Deprecated {
+		c.fail(at, "ref_deprecated", "deprecated 유형은 쓸 수 없음: %s", name)
+	}
+}
+
+// ruleRefs는 규칙이 쓰는 유형, 속성, 링크가 deprecated인지 봄.
+func (c *actionChecker) ruleRefs(at string, rule Rule) {
+	for _, arg := range sortedKeys(rule.Args) {
+		name, _ := rule.Args[arg].(string)
+		for _, typ := range c.params[name].ObjectTypes {
+			c.liveType(at+"/args/"+pointerEscape.Replace(arg), typ)
+		}
+	}
+	for _, read := range ruleReads[rule.Name] {
+		typ, prop, isProperty := strings.Cut(read, ".")
+		switch {
+		case isProperty:
+			// 유형이 deprecated면 유형을 적은 자리에서 오류가 나므로 속성만 deprecated일 때 봄.
+			if o := c.set.Objects[typ]; !o.Deprecated && o.Properties[prop].Deprecated {
+				c.fail(at+"/name", "ref_deprecated", "%s가 읽는 속성이 deprecated임: %s", rule.Name, read)
+			}
+		case c.set.Links[read].Deprecated:
+			c.fail(at+"/name", "ref_deprecated", "%s가 읽는 링크가 deprecated임: %s", rule.Name, read)
+		case c.set.Objects[read].Deprecated:
+			c.fail(at+"/name", "ref_deprecated", "%s가 읽는 유형이 deprecated임: %s", rule.Name, read)
+		}
+	}
+}
+
 func (c *actionChecker) parameters() {
 	c.maxBytes("/description", c.a.Description, maxLineBytes)
 	for i, p := range c.a.Parameters {
@@ -378,7 +435,9 @@ func (c *actionChecker) parameters() {
 			c.maxBytes(fmt.Sprintf("%s/values/%d", at, j), v, maxValueBytes)
 		}
 		for j, name := range p.ObjectTypes {
-			c.knownType(fmt.Sprintf("%s/object_types/%d", at, j), name)
+			ref := fmt.Sprintf("%s/object_types/%d", at, j)
+			c.knownType(ref, name)
+			c.liveType(ref, name)
 		}
 		if p.Type == "int" && p.Min > p.Max {
 			c.fail(at+"/min", "empty_range", "min %d이 max %d보다 큼", p.Min, p.Max)
@@ -389,6 +448,7 @@ func (c *actionChecker) parameters() {
 func (c *actionChecker) target() {
 	t := c.a.Target
 	_, known := c.knownType("/target/object_type", t.ObjectType)
+	c.liveType("/target/object_type", t.ObjectType)
 	p, ok := c.param("/target/param", t.Param)
 	if !ok {
 		return
@@ -418,6 +478,7 @@ func (c *actionChecker) validation() {
 			c.fail(at+"/rule/name", "unknown_rule", "등록되지 않은 규칙 함수임: %s", check.Rule.Name)
 			continue
 		}
+		c.ruleRefs(at+"/rule", check.Rule)
 		for _, name := range sortedKeys(spec.args) {
 			if _, ok := check.Rule.Args[name]; !ok {
 				c.fail(at+"/rule/args", "rule_args", "%s의 인자 %s가 없음", check.Rule.Name, name)
