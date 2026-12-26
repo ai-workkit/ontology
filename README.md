@@ -1245,7 +1245,7 @@ $ bin/ontology -d <저널> check
   - `-p 1`: `store`, `actionlog`, `collect`의 패키지들, `cmd/collector`, `worm`, `authz`, `retention`, `api`가 같은 서버에 같은 이름의 DB와 역할을 만들어 패키지를 하나씩 실행함.
   - `migrate`: 생성한 SQL을 bot-deploy의 `bot-migrate`로 배포 셋에 나눠 적용함.
   - `store`: `migrations/`를 적용한 DB에서 이력 트리거와 역할별 권한을 확인함. 서버에 `ontology` DB와 역할을 만들었다 지우므로 버려도 되는 서버에서만 실행함.
-  - `actionlog`: 같은 순서로 만든 DB에서 액션 기록의 해시 연쇄, 지우기, 검사를 확인함.
+  - `actionlog`: 같은 순서로 만든 DB에서 액션 기록의 해시 연쇄, 지우기, 검사를 확인함. 서비스 역할이 액션 기록 표를 수정·삭제하지 못하는지도 bot-deploy의 접속 권한 SQL을 기준으로 확인함.
   - `collect/core`: 수집기의 쓰기 규칙과 inbox 읽기를 확인함. bot-runtime의 마이그레이션과 Temporal CLI를 내려받아 이벤트가 객체가 되기까지를 실제 서버로 실행함.
   - `collect/botrun`: 나뉘거나 겹쳐서 온 span이 `BotRun` 하나로 합쳐지는지, 값 오류에 503으로 답하지 않는지 확인함.
   - `collect/endpoint`: ops-board의 골든 파일과 고정 입력으로 `Endpoint`의 객체와 파생 속성을 확인함.
@@ -1260,6 +1260,7 @@ $ bin/ontology -d <저널> check
   - `worm`: 같은 DB의 연쇄를 SeaweedFS에 내보내고 지우기를 시도하고 복원함. 저장소를 컨테이너로 띄우므로 Docker가 필요함.
   - `api`: 질의의 조건, 링크, 쪽 나눔, 상한 셋을 `ontology_api`로 접속한 처리기로 확인함. 숨은 객체를 넣기 전과 뒤의 응답이 같은지도 봄.
   - `retention`: 월 파티션과 보관 기간의 경계, 지워진 객체의 정리, Temporal 예약을 확인함. Temporal 개발 서버는 테스트가 내려받아 띄움.
+- `deploy-sql`(`.github/workflows/deploy-sql.yml`)은 매일 `tools/deploysql/check.sh`를 실행함. 통합 테스트가 고정한 커밋(`internal/pgtest/pgtest.go`의 `botDeploy`) 뒤에 bot-deploy main의 `sql/`이 바뀌었으면 실패함. 실패하면 고정 커밋을 올림.
 - `compat`(`.github/workflows/compat.yml`)은 이전 버전의 DB 테스트를 지금 `migrations/`를 적용한 DB에서 실행함(`tools/compat/run.sh`). 이전 버전을 고르는 규칙은 `docs/design/compat-ci.md`에 있음.
 - `migration-number`(`.github/workflows/migrations.yml`)는 PR을 기준 브랜치의 최신 커밋과 병합한 결과에서 `migrations/`의 번호가 겹치면 실패함. 병합 충돌이 있어도 대조할 수 없어 실패함.
   - `main`의 `migrations/`가 바뀌면 `.github/workflows/migrations-rerun.yml`이 열린 PR의 이 검사를 다시 실행함. 다시 실행하지 못한 PR이 있으면 그 번호를 적고 실패함.
