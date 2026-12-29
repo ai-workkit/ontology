@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bot-loop/ops-board/rules"
-	"github.com/bot-loop/ops-board/sketch"
+	"github.com/ai-workkit/ops-board/rules"
+	"github.com/ai-workkit/ops-board/sketch"
 
 	"ontology/collect/core"
 )
@@ -32,7 +32,7 @@ func golden(t *testing.T) string {
 // go.mod의 ops-board에 있는 파일. 버전을 올리면 형식과 규칙이 바뀌었는지 아래 테스트가 봄.
 func opsBoard(t *testing.T, name string) []byte {
 	t.Helper()
-	dir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/bot-loop/ops-board").Output()
+	dir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/ai-workkit/ops-board").Output()
 	if err != nil {
 		t.Fatal(err)
 	}

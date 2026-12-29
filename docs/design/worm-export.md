@@ -40,7 +40,7 @@ action-log restore -bodies   # 마이그레이션만 적용한 빈 DB에 연쇄�
 이름은 `action-log/<UTC 날짜>.jsonl`. 첫 줄은 머리, 다음 줄부터 행
 
 ```json
-{"format":"bot-loop/action-log-dump/v1","date":"2026-12-25","prev":{"date":"2026-12-24","sha256":"…"},"after":"1204:…","head":"1310:…","rows":106}
+{"format":"ai-workkit/action-log-dump/v1","date":"2026-12-25","prev":{"date":"2026-12-24","sha256":"…"},"after":"1204:…","head":"1310:…","rows":106}
 {"seq":1205,"ref":"…","kind":"proposal:block_ip","digest":"…","prev_hash":"…","hash":"…"}
 ```
 

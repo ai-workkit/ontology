@@ -353,7 +353,7 @@ func RoleCheck(roles Roles, keys map[string][]reqauth.Key, log *slog.Logger) htt
 | `collect/ops/postgres_test.go` | `게이트웨이`가 `WHERE`로 준비하는 `UPDATE`를 superuser 풀로 실행함. 기대값은 그대로 |
 | `tools/compat/run.sh` | `skip`에 `수집기의_쓰기`를 더함 |
 | `docs/design/compat-ci.md` | `skip` 표에 같은 테스트와 이유(이력 표를 직접 읽고 주체 없이 비공개 저장소를 읽음). 아직 뜬 API가 없어 깨져도 됨 |
-| `go.mod`, `go.sum` | `github.com/bot-loop/bot-approval`. `reqauth`만 씀 |
+| `go.mod`, `go.sum` | `github.com/ai-workkit/bot-approval`. `reqauth`만 씀 |
 | `docs/design/authz.md` | 새 파일. 「주체와 역할」, 함수 표, 정책 표, 「역할 확인 API」, 실패 표, 안전장치 표, 한계를 구현한 결과로 옮김. SQL의 주석이 이 파일을 가리킴 |
 | `docs/design/architecture.md` | `ontology_analyst` 줄(표지 없는 객체만), `analyst` 역할 줄, 속성 가림의 방법 |
 | `docs/design/object-store.md` | 파일 표에 새 마이그레이션, 역할별 읽기 표의 `ontology_api`·`ontology_analyst` 줄, 범위 밖 표의 #24 줄 삭제 |

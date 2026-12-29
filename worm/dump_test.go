@@ -42,7 +42,7 @@ func TestEncode_Golden(t *testing.T) {
 	d := dump{Date: "2026-12-25", Prev: &link{"2026-12-24", strings.Repeat("ab", 32)}, Rows: chain(actionlog.Point{}, "proposal:block_ip")}
 	zero := strings.Repeat("0", 64)
 	hash := hex.EncodeToString(d.Rows[0].Hash[:])
-	want := `{"format":"bot-loop/action-log-dump/v1","date":"2026-12-25","prev":{"date":"2026-12-24","sha256":"` + strings.Repeat("ab", 32) +
+	want := `{"format":"ai-workkit/action-log-dump/v1","date":"2026-12-25","prev":{"date":"2026-12-24","sha256":"` + strings.Repeat("ab", 32) +
 		`"},"after":"0:` + zero + `","head":"1:` + hash + `","rows":1}
 {"seq":1,"ref":"01` + strings.Repeat("0", 30) + `","kind":"proposal:block_ip","digest":"d1` + strings.Repeat("0", 62) + `","prev_hash":"` + zero + `","hash":"` + hash + `"}
 `

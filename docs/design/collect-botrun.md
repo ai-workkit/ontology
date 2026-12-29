@@ -30,7 +30,7 @@
 
 ### 스키마 버전
 
-- 읽는 스키마는 `go.mod`에 고정한 `github.com/bot-loop/bot-record`의 판. 속성 이름, 형식, 열거값을 그 모듈의 `record` 패키지로 검사함
+- 읽는 스키마는 `go.mod`에 고정한 `github.com/ai-workkit/bot-record`의 판. 속성 이름, 형식, 열거값을 그 모듈의 `record` 패키지로 검사함
 - 고정한 스키마에는 버전을 적는 속성이 없음. 그래서 `bot.schema_version`이 적힌 span은 모르는 버전으로 보고 거부함
 - bot-record가 버전을 적기 시작하면 `TestPinnedSchemaHasNoVersion`이 판을 올리는 PR에서 실패함. 그때 속성 이름과 아는 버전을 맞춤
 - OTLP의 `schema_url`은 쓰지 않음. bot-deploy의 Collector가 가림 단계에서 지움

@@ -105,8 +105,15 @@ SELECT (jsonb_populate_record(NULL::obj_repo, state)).* FROM object_history('obj
 | `hash` | 아래 |
 
 ```text
-hash = sha256("bot-loop/action-log/v1\0" ‖ seq(8바이트, 빅 엔디언) ‖ prev_hash(32) ‖ ref(16) ‖ digest(32) ‖ kind(UTF-8))
+hash = sha256("ai-workkit/action-log/v1\0" ‖ seq(8바이트, 빅 엔디언) ‖ prev_hash(32) ‖ ref(16) ‖ digest(32) ‖ kind(UTF-8))
 ```
+
+#### 접두사 옮기기
+
+- 조직 이름을 바꾸면서 접두사를 `bot-loop/action-log/v1`에서 위의 값으로 옮기는 중임. 이전 버전이 새 스키마에서 돌아야 해서(`compat-ci.md`) 세 단계로 나눔
+- 지금(1단계): DB의 `action_log_hash()`는 옛 접두사로 기록함. 검사는 행마다 두 접두사 가운데 하나와 같으면 맞는 것으로 받음
+- 2단계: 새 마이그레이션이 `action_log_hash()`를 새 접두사로 바꿈
+- 3단계: 검사에서 옛 접두사를 지움. 병합한 `0004`에는 옛 값이 남음
 
 - 본문은 행의 `to_jsonb`에서 맨 위 단계의 빈 값, `valid_from`, `Proposal`의 `status`를 뺀 글(`action_body()`). 시간대는 UTC로 고정함
 - 속성을 더해도 옛 행의 해시는 그대로임. 액션 기록 유형의 속성을 지우면 그 값이 있던 기록이 모두 `body_changed`가 되므로 보관 기간 안에는 지우지 않음
@@ -114,8 +121,8 @@ hash = sha256("bot-loop/action-log/v1\0" ‖ seq(8바이트, 빅 엔디언) ‖ 
 
 | 행 | `hash` |
 |---|---|
-| `seq` 1, 첫 행, `digest`는 `sha256("abc")`, `kind`는 `proposal:block_ip` | `82aa5564f15a98a665bb0b6dff82e1891b3123f3787c1aff4ed54ce6e8f17719` |
-| `seq` 2, 앞 행은 위, `digest`는 0, `kind`는 `erase` | `4bd36bf98765ee07f172a3439b83db4ffecbbf4b306967b8251613751bd3851b` |
+| `seq` 1, 첫 행, `digest`는 `sha256("abc")`, `kind`는 `proposal:block_ip` | `29ebc83e0bd0a22378d98a9a24a020a9be48ceeb7f979d6911775201569ba271` |
+| `seq` 2, 앞 행은 위, `digest`는 0, `kind`는 `erase` | `9ae71caa2e2503a17014d9ad843f9e52e291ba551a779c8b9bd73f5054f18065` |
 
 ### 상태
 

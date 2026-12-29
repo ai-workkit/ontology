@@ -184,7 +184,7 @@ func testFreshness(t *testing.T, admin, sync *pgxpool.Pool) {
 			event := core.Event{Source: "github", Type: e.Type, Body: json.RawMessage(change.Replace(string(e.Body)))}
 			at := query[time.Time](t, inboxAdmin, `WITH gate AS MATERIALIZED (SELECT pg_advisory_xact_lock_shared(1768841839, 1))
 				INSERT INTO inbox (received_at, state, source, dedupe_key, tenant, type, body_role, body_origin, body)
-				SELECT clock_timestamp(), 'stored', 'github', gen_random_uuid(), 'bot-loop', $1, 'data', 'github_webhook', $2 FROM gate RETURNING received_at`, event.Type, event.Body)[0]
+				SELECT clock_timestamp(), 'stored', 'github', gen_random_uuid(), 'ai-workkit', $1, 'data', 'github_webhook', $2 FROM gate RETURNING received_at`, event.Type, event.Body)[0]
 			refs, err := s.Refs(event)
 			if err != nil {
 				t.Fatal(err)

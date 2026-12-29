@@ -22,7 +22,7 @@ import (
 	"time"
 	_ "time/tzdata" // 시간대 자료가 없는 이미지에서도 time_zone을 읽음
 
-	"github.com/bot-loop/bot-approval/reqauth"
+	"github.com/ai-workkit/bot-approval/reqauth"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"ontology/api"

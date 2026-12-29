@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/bot-loop/bot-approval/reqauth"
+	"github.com/ai-workkit/bot-approval/reqauth"
 )
 
 const (

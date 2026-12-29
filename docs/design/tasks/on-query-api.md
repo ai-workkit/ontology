@@ -12,7 +12,7 @@
 - 주체가 볼 수 없는 객체는 결과, 링크 따라가기, 링크 조건, 세기에서 모두 빠짐. 빠진 것이 있는지와 그 수는 응답에 없음
 - 객체마다 `observed_at`과 `stale`을 돌려줌
 - 온톨로지 API의 실행 파일(`cmd/api`)과 설정을 만듦. #24의 역할 확인 API도 여기서 처음 뜸
-- bot-approval이 [#27에 요청한](https://github.com/bot-loop/bot-approval/blob/main/docs/gate-api.md) 이슈 조회 API `GET /v1/issues/{id}`를 만듦
+- bot-approval이 [#27에 요청한](https://github.com/ai-workkit/bot-approval/blob/main/docs/gate-api.md) 이슈 조회 API `GET /v1/issues/{id}`를 만듦
 
 ## 범위 밖
 

@@ -3,13 +3,13 @@ module ontology
 go 1.27.5
 
 require (
+	github.com/ai-workkit/bot-approval v0.0.0-20261229180802-b26a1f3875db
+	github.com/ai-workkit/bot-record v0.1.2-0.20261229172504-e123192000be
+	github.com/ai-workkit/ops-board v0.0.0-20261229174843-b499e8f904d3
 	github.com/aws/aws-sdk-go-v2 v1.51.2
 	github.com/aws/aws-sdk-go-v2/config v1.34.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.3
 	github.com/aws/smithy-go v1.32.0
-	github.com/bot-loop/bot-approval v0.0.0-20261224024305-828b5783f0d2
-	github.com/bot-loop/bot-record v0.1.2-0.20261223011144-e62dd716299c
-	github.com/bot-loop/ops-board v0.0.0-20261223142506-f132e0d01bdc
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3

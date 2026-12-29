@@ -12,7 +12,7 @@ fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-git clone --quiet --bare --filter=blob:none "${BOT_DEPLOY_REPO:-https://github.com/bot-loop/bot-deploy.git}" "$work/repo"
+git clone --quiet --bare --filter=blob:none "${BOT_DEPLOY_REPO:-https://github.com/ai-workkit/bot-deploy.git}" "$work/repo"
 if ! git -C "$work/repo" merge-base --is-ancestor "$pin" HEAD; then
   echo "고정 커밋 ${pin}이 bot-deploy main에 없음" >&2
   exit 1

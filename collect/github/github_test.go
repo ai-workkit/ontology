@@ -209,7 +209,7 @@ func TestFetch(t *testing.T) {
 				"number": 74, "title": "inbox의 이벤트를 따라 출처를 다시 읽어 쓰는 수집기 골격을 추가합니다", "state": "merged", "draft": false,
 				"author": "octocat", "base": "main", "head_sha": head, "merge_sha": "aa1a6ac4fc166ef904f112e64784566df6a932fe",
 				"merged_at": ptr(at("2026-12-23T16:32:31Z")), "closed_at": ptr(at("2026-12-23T16:32:31Z")), "labels": []string{},
-				"changed_paths_ref": "https://api.github.com/repos/bot-loop/ontology/pulls/74/files",
+				"changed_paths_ref": "https://api.github.com/repos/ai-workkit/ontology/pulls/74/files",
 			},
 			Links: []core.LinkSet{
 				{Link: "authored", Incoming: true, Ends: ends("person:1")},
@@ -269,7 +269,7 @@ func TestFetch(t *testing.T) {
 		Properties: map[string]any{
 			"sha": "aa1a6ac4fc166ef904f112e64784566df6a932fe", "author_login": "octocat", "committed_at": at("2026-12-23T16:32:31Z"),
 			"message_title": "inbox의 이벤트를 따라 출처를 다시 읽어 쓰는 수집기 골격을 추가합니다 (#74)",
-			"paths_ref":     "https://api.github.com/repos/bot-loop/ontology/commits/aa1a6ac4fc166ef904f112e64784566df6a932fe",
+			"paths_ref":     "https://api.github.com/repos/ai-workkit/ontology/commits/aa1a6ac4fc166ef904f112e64784566df6a932fe",
 		},
 		Links: []core.LinkSet{{Link: "authored", Incoming: true, Ends: ends("person:1")}},
 	}
@@ -699,13 +699,13 @@ func TestList(t *testing.T) {
 		switch strings.TrimPrefix(c.URL, "https://api.github.com") {
 		case "/installation/repositories?per_page=100":
 			return recorded("list-repos")
-		case "/repos/bot-loop/ontology/pulls?state=open&per_page=100":
+		case "/repos/ai-workkit/ontology/pulls?state=open&per_page=100":
 			return recorded("list-pulls")
-		case "/repos/bot-loop/ontology/commits?per_page=100&since=2026-12-23T14:30:00Z":
+		case "/repos/ai-workkit/ontology/commits?per_page=100&since=2026-12-23T14:30:00Z":
 			return recorded("list-commits", "X-Ratelimit-Limit", "Link: <"+second+`>; rel="next", <`+second+`>; rel="last"`+"\nX-Ratelimit-Limit")
 		case strings.TrimPrefix(second, "https://api.github.com"):
 			return reply(200, `Link: <https://api.github.com/first>; rel="first"`+"\n", `[{"sha":"`+strings.Repeat("a", 40)+`"}]`)
-		case "/repos/bot-loop/ontology/commits/2a679fea324df508838972b783b18cdb8e22e824/check-runs?per_page=100":
+		case "/repos/ai-workkit/ontology/commits/2a679fea324df508838972b783b18cdb8e22e824/check-runs?per_page=100":
 			return recorded("list-checks")
 		}
 		return reply(404, "", `{}`)

@@ -51,7 +51,7 @@
 | `hash` | 아래 |
 
 ```text
-hash = sha256("bot-loop/action-log/v1\0" ‖ seq(8바이트, 빅 엔디언) ‖ prev_hash(32) ‖ ref(16) ‖ digest(32) ‖ kind(UTF-8))
+hash = sha256("ai-workkit/action-log/v1\0" ‖ seq(8바이트, 빅 엔디언) ‖ prev_hash(32) ‖ ref(16) ‖ digest(32) ‖ kind(UTF-8))
 ```
 
 - 길이가 변하는 값은 맨 뒤의 `kind` 하나라 필드의 경계가 섞이지 않음
@@ -70,8 +70,8 @@ hash = sha256("bot-loop/action-log/v1\0" ‖ seq(8바이트, 빅 엔디언) ‖ 
 
 | 행 | `hash` |
 |---|---|
-| `seq` 1, 첫 행, `digest`는 `sha256("abc")`, `kind`는 `proposal:block_ip` | `82aa5564f15a98a665bb0b6dff82e1891b3123f3787c1aff4ed54ce6e8f17719` |
-| `seq` 2, 앞 행은 위, `digest`는 0, `kind`는 `erase` | `4bd36bf98765ee07f172a3439b83db4ffecbbf4b306967b8251613751bd3851b` |
+| `seq` 1, 첫 행, `digest`는 `sha256("abc")`, `kind`는 `proposal:block_ip` | `29ebc83e0bd0a22378d98a9a24a020a9be48ceeb7f979d6911775201569ba271` |
+| `seq` 2, 앞 행은 위, `digest`는 0, `kind`는 `erase` | `9ae71caa2e2503a17014d9ad843f9e52e291ba551a779c8b9bd73f5054f18065` |
 
 ## 상태
 
@@ -146,7 +146,7 @@ INSERT INTO action_log_head (seq, hash) VALUES (0, decode(repeat('00', 32), 'hex
 
 CREATE FUNCTION action_log_hash(seq bigint, prev_hash bytea, ref uuid, digest bytea, kind text) RETURNS bytea
 LANGUAGE sql IMMUTABLE
-RETURN sha256('bot-loop/action-log/v1\000'::bytea || int8send(seq) || prev_hash || uuid_send(ref) || digest || convert_to(kind, 'UTF8'));
+RETURN sha256('ai-workkit/action-log/v1\000'::bytea || int8send(seq) || prev_hash || uuid_send(ref) || digest || convert_to(kind, 'UTF8'));
 
 -- 해시할 본문. 나중에 더한 빈 열과 트리거가 바꾸는 열은 뺌
 CREATE FUNCTION action_body(record text, body jsonb) RETURNS text

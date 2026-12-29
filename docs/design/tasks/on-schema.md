@@ -170,7 +170,7 @@ ends:
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/bot-loop/ontology/schema/ontology.v1.json",
+  "$id": "https://github.com/ai-workkit/ontology/schema/ontology.v1.json",
   "title": "ontology.v1 객체·링크 유형 정의",
   "type": "object",
   "required": ["api_version", "kind"],
