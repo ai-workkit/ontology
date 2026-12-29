@@ -22,9 +22,20 @@ type Row struct {
 	Digest, Prev, Hash Hash
 }
 
-// Sum은 행의 내용으로 다시 계산한 hash. migrations의 action_log_hash()와 같은 형식임.
-func (r Row) Sum() Hash {
-	b := []byte("ai-workkit/action-log/v1\x00")
+const (
+	prefix = "ai-workkit/action-log/v1\x00"
+	// DB의 action_log_hash()가 아직 이 접두사로 기록함. 옮기는 순서는 docs/design/object-store.md 「접두사 옮기기」
+	oldPrefix = "bot-loop/action-log/v1\x00"
+)
+
+// Sum은 행의 내용으로 다시 계산한 hash. 새 접두사를 씀.
+func (r Row) Sum() Hash { return r.sum(prefix) }
+
+// intact는 저장된 hash가 두 접두사 가운데 하나로 계산한 값과 같은지 봄.
+func (r Row) intact() bool { return r.Hash == r.sum(prefix) || r.Hash == r.sum(oldPrefix) }
+
+func (r Row) sum(domain string) Hash {
+	b := []byte(domain)
 	b = binary.BigEndian.AppendUint64(b, uint64(r.Seq))
 	b = append(b, r.Prev[:]...)
 	b = append(b, r.Ref[:]...)
@@ -101,7 +112,7 @@ func VerifyChain(rows iter.Seq2[Row, error], start Point, anchors ...Point) (Poi
 		} else if row.Prev != last.Hash {
 			breaks = append(breaks, Break{Code: PrevMismatch, Seq: row.Seq})
 		}
-		if row.Hash != row.Sum() {
+		if !row.intact() {
 			breaks = append(breaks, Break{Code: HashMismatch, Seq: row.Seq})
 		}
 		visit(Point{row.Seq, row.Hash})
