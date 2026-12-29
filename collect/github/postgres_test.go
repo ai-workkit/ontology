@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	botRuntime  = "github.com/bot-loop/bot-runtime@a54a706a0e689c3e58c905ac29c8482e11c0556f" // inbox의 마이그레이션. collect/core와 같은 커밋
+	botRuntime  = "github.com/ai-workkit/bot-runtime@4c27e2a72aa5f4de85cdb7f51dd30dca4ac831f5" // inbox의 마이그레이션. collect/core와 같은 커밋
 	temporalCLI = "v1.11.0"
 	inboxDB     = "ontology_inbox_test"
 )
@@ -247,6 +247,7 @@ func testFreshness(t *testing.T, admin, sync *pgxpool.Pool) {
 // deployInbox는 bot-runtime의 마이그레이션을 적용한 DB. 소비자 역할의 권한은 collect/core의 테스트가 봄.
 func deployInbox(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	pgtest.RuntimeRoles(t)
 	server := connect(t, "", "postgres")
 	must(t, server, "CREATE DATABASE "+inboxDB)
 	t.Cleanup(func() {

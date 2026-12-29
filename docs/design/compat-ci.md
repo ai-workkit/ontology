@@ -2,7 +2,7 @@
 
 - 이슈: #13. 근거: ADR-0003, bot-deploy `docs/design/tasks/dp-migrate.md` 「서비스 저장소가 할 일」
 - 마이그레이션이 끝나고 새 버전이 뜰 때까지, 그리고 이전 이미지로 롤백한 뒤에는 이전 버전이 새 스키마에서 돌아감
-- `.github/workflows/compat.yml`이 PR과 main push마다 `tools/compat/run.sh`를 실행함. 로컬에서도 같은 명령이고 docker, psql, go가 필요함
+- `.github/workflows/compat.yml`이 PR과 main push마다 `tools/compat/run.sh`를 실행함. 로컬에서도 같은 명령이고 docker, psql(15 이상), openssl, go가 필요함
 
 ## 이전 버전 고르기
 
@@ -19,7 +19,7 @@
 
 ## 실행하는 것
 
-1. 빈 Postgres 18에 이전 버전의 `migrations/`를 적용하고, 그 위에 지금 `migrations/`를 다음 배포로 적용. 병합된 파일의 수정과 한 배포에 확장과 축소를 함께 넣은 것을 `bot-migrate`가 거부함
+1. TLS를 켠(`tools/postgres-tls.sh`, `bot-migrate`가 `verify-full`만 받음) 빈 Postgres 18에 이전 버전의 `migrations/`를 적용하고, 그 위에 지금 `migrations/`를 다음 배포로 적용. 병합된 파일의 수정과 한 배포에 확장과 축소를 함께 넣은 것을 `bot-migrate`가 거부함
 2. 이전 버전의 소스에서 `migrations/`만 지금 것으로 바꾸고, `integration` 빌드 태그가 있는 테스트 패키지를 모두 실행. DB와 역할은 그 테스트가 새로 만듦
 
 - API와 수집기의 DB 테스트도 `integration` 태그를 붙이면 다음 릴리스부터 함께 실행됨

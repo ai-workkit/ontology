@@ -49,7 +49,9 @@ func TestRun(t *testing.T) {
 
 			t.Chdir(t.TempDir())
 			git(t, "init", "-q")
-			files := map[string]string{"store/x_test.go": test.source, "migrations/0001_x.sql": "", "internal/pgtest/pgtest.go": ""}
+			files := map[string]string{"store/x_test.go": test.source, "migrations/0001_x.sql": "", "internal/pgtest/pgtest.go": "",
+				// TLS를 켜는 일은 진짜 서버가 있어야 해 흉내만 둠
+				"tools/postgres-tls.sh": "#!/bin/sh\n"}
 			for file, text := range scripts {
 				files[file] = text
 			}

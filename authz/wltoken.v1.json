@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/bot-loop/bot-runtime/schema/wltoken.v1.json",
+  "$id": "https://github.com/ai-workkit/bot-runtime/schema/wltoken.v1.json",
   "title": "wltoken.v1",
   "description": "봇 워크로드 토큰의 claim. 선택 필드 추가만 하위 호환이다. 권한을 좁히는 필드를 더하거나 의미를 바꾸면 헤더 typ과 함께 wltoken.v2로 올린다.",
   "type": "object",

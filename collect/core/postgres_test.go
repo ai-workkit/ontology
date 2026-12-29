@@ -29,8 +29,8 @@ import (
 )
 
 const (
-	botRuntime   = "github.com/bot-loop/bot-runtime@a54a706a0e689c3e58c905ac29c8482e11c0556f" // inbox의 마이그레이션
-	temporalCLI  = "v1.11.0"                                                                  // bot-runtime의 통합 테스트와 같은 판. 서버 1.33.0
+	botRuntime   = "github.com/ai-workkit/bot-runtime@4c27e2a72aa5f4de85cdb7f51dd30dca4ac831f5" // inbox의 마이그레이션
+	temporalCLI  = "v1.11.0"                                                                    // bot-runtime의 통합 테스트와 같은 판. 서버 1.33.0
 	inboxDB      = "ontology_inbox_test"
 	inboxRole    = "inbox_ontology_test"
 	inboxBarrier = "SELECT pg_advisory_xact_lock_shared(1768841839, 1)" // 관문이 넣기 전에 잡는 잠금
@@ -94,6 +94,7 @@ func must(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 // deployInbox는 bot-runtime의 마이그레이션을 적용한 DB와, 그 문서가 소비자에게 정한 권한만 가진 역할을 만듦.
 func deployInbox(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	pgtest.RuntimeRoles(t)
 	server := connect(t, "", "postgres")
 	must(t, server, "CREATE DATABASE "+inboxDB)
 	must(t, server, "CREATE ROLE "+inboxRole+" LOGIN PASSWORD '"+pgtest.Password+"'")

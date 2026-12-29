@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-pin=$(sed -n 's/^[[:space:]]*botDeploy *= "github\.com\/bot-loop\/bot-deploy@\([^"]*\)".*/\1/p' internal/pgtest/pgtest.go)
+pin=$(sed -n 's/^[[:space:]]*botDeploy *= "github\.com\/ai-workkit\/bot-deploy@\([^"]*\)".*/\1/p' internal/pgtest/pgtest.go)
 if ! [[ $pin =~ ^[0-9a-f]{40}$ ]]; then
   echo "internal/pgtest/pgtest.go의 botDeploy에서 고정 커밋을 읽지 못함: '$pin'" >&2
   exit 1
