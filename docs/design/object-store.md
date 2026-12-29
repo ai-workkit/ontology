@@ -108,13 +108,7 @@ SELECT (jsonb_populate_record(NULL::obj_repo, state)).* FROM object_history('obj
 hash = sha256("ai-workkit/action-log/v1\0" ‖ seq(8바이트, 빅 엔디언) ‖ prev_hash(32) ‖ ref(16) ‖ digest(32) ‖ kind(UTF-8))
 ```
 
-#### 접두사 옮기기
-
-- 조직 이름을 바꾸면서 접두사를 `bot-loop/action-log/v1`에서 위의 값으로 옮기는 중임. 이전 버전이 새 스키마에서 돌아야 해서(`compat-ci.md`) 세 단계로 나눔
-- 1단계: 검사는 행마다 두 접두사 가운데 하나와 같으면 맞는 것으로 받음
-- 지금(2단계): `0021_action_log_prefix.sql`이 `action_log_hash()`를 새 접두사로 바꿈. 옛 접두사의 행이 남은 채 3단계로 가지 않도록 `action_log`에 행이 있으면 멈춤
-- 3단계: 검사에서 옛 접두사를 지움. 병합한 `0004`에는 옛 값이 남음
-
+- `0004`의 `action_log_hash()`는 조직의 옛 이름이 든 접두사를 썼고 `0021_action_log_prefix.sql`이 위의 값으로 바꿈. `0021`은 `action_log`에 행이 있으면 멈춤
 - 본문은 행의 `to_jsonb`에서 맨 위 단계의 빈 값, `valid_from`, `Proposal`의 `status`를 뺀 글(`action_body()`). 시간대는 UTC로 고정함
 - 속성을 더해도 옛 행의 해시는 그대로임. 액션 기록 유형의 속성을 지우면 그 값이 있던 기록이 모두 `body_changed`가 되므로 보관 기간 안에는 지우지 않음
 - `TestSum_Golden`의 고정값. `ref`는 `00000000-0000-4000-8000-000000000001`

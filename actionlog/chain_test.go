@@ -25,40 +25,16 @@ func TestSum_Golden(t *testing.T) {
 	}
 }
 
-// 옛 접두사의 값은 DB가 지금 기록하는 형식임. 손으로 계산하지 않고 접두사를 바꾸기 전의 고정값을 그대로 씀.
-func TestVerifyChain_Prefixes(t *testing.T) {
-	hash := func(s string) (h Hash) {
-		p, err := ParsePoint("0:" + s)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return p.Hash
+// 접두사를 바꾸기 전의 고정값. 이 값의 행은 이제 맞는 것으로 받지 않음.
+func TestVerifyChain_FormerPrefix(t *testing.T) {
+	former, err := ParsePoint("1:82aa5564f15a98a665bb0b6dff82e1891b3123f3787c1aff4ed54ce6e8f17719")
+	if err != nil {
+		t.Fatal(err)
 	}
-	first := Row{Seq: 1, Ref: testRef, Kind: "proposal:block_ip", Digest: sha256.Sum256([]byte("abc"))}
-	first.Hash = hash("82aa5564f15a98a665bb0b6dff82e1891b3123f3787c1aff4ed54ce6e8f17719")
-	second := Row{Seq: 2, Ref: testRef, Kind: "erase", Prev: first.Hash}
-	second.Hash = hash("4bd36bf98765ee07f172a3439b83db4ffecbbf4b306967b8251613751bd3851b")
-	third := Row{Seq: 3, Ref: testRef, Kind: "outcome", Prev: second.Hash}
-	third.Hash = third.Sum()
-	fourth := Row{Seq: 4, Ref: testRef, Kind: "outcome", Prev: third.Hash}
-	fourth.Hash = fourth.sum(oldPrefix)
-	mixed := []Row{first, second, third, fourth}
-
-	for name, test := range map[string]struct {
-		change func(rows []Row)
-		want   []Break
-	}{
-		"섞인 연쇄":      {change: func([]Row) {}},
-		"옛 접두사 행 변조": {change: func(rows []Row) { rows[1].Digest[0]++ }, want: []Break{{Code: HashMismatch, Seq: 2}}},
-		"새 접두사 행 변조": {change: func(rows []Row) { rows[2].Digest[0]++ }, want: []Break{{Code: HashMismatch, Seq: 3}}},
-		"다른 접두사":     {change: func(rows []Row) { rows[3].Hash = rows[3].sum("other/action-log/v1\x00") }, want: []Break{{Code: HashMismatch, Seq: 4}}},
-	} {
-		rows := slices.Clone(mixed)
-		test.change(rows)
-		_, breaks, err := VerifyChain(each(rows), Point{})
-		if err != nil || !slices.Equal(breaks, test.want) {
-			t.Errorf("%s: 어긋남 %v, 오류 %v. 원함 %v", name, breaks, err, test.want)
-		}
+	row := Row{Seq: 1, Ref: testRef, Kind: "proposal:block_ip", Digest: sha256.Sum256([]byte("abc")), Hash: former.Hash}
+	_, breaks, err := VerifyChain(each([]Row{row}), Point{})
+	if want := []Break{{Code: HashMismatch, Seq: 1}}; err != nil || !slices.Equal(breaks, want) {
+		t.Errorf("어긋남 %v, 오류 %v. 원함 %v", breaks, err, want)
 	}
 }
 

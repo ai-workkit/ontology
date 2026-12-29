@@ -479,7 +479,7 @@ func testRepeatedEvent(t *testing.T) {
 	expectRefusal(t, "같은 ID", commit(t.Context(), writer, event("1", "1", "approved")), "23505", "")
 }
 
-// 검사는 옛 접두사도 받으므로, DB가 새 접두사로 기록하는지는 Sum과 직접 견줌.
+// DB의 action_log_hash()와 Row.Sum()이 같은 형식인지 봄.
 func testPrefix(t *testing.T) {
 	owner, writer := fresh(t), connect(t, api)
 	mustCommit(t, writer, proposal("1"), event("1", "1", "approved"))
