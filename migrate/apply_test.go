@@ -13,7 +13,7 @@ import (
 )
 
 // 배포에서 쓰는 마이그레이션 도구. 계약이 바뀌면 커밋을 올림.
-const botMigrate = "github.com/bot-loop/bot-deploy/tools/migrate@43f526c95851ebc7f3adbe53b419ab9078922230"
+const botMigrate = "github.com/ai-workkit/bot-deploy/tools/migrate@94d6b9eacbe8180d4015c5db5120a6eb1a2df5a8"
 
 // catalog는 표 모양을 한 줄씩 냄. 열의 순서는 더한 순서라 뺌.
 const catalog = `

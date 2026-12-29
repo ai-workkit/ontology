@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 이전 버전의 DB 테스트를 지금 마이그레이션을 적용한 Postgres에서 실행함. 규칙은 docs/design/compat-ci.md
-# 필요한 것: docker, psql, go. Postgres는 임시 컨테이너로 띄우고 끝나면 지움
+# 필요한 것: docker, psql(15 이상), openssl, go. Postgres는 임시 컨테이너로 띄우고 끝나면 지움
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -21,14 +21,11 @@ trap cleanup EXIT
 mkdir "$work/old"
 git archive "$base" | tar -x -C "$work/old"
 
-export PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=compat PGSSLMODE=prefer
+export PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=compat PGSSLMODE=verify-full PGSSLROOTCERT="$work/tls/server.crt"
 container=$(docker run -d -e POSTGRES_PASSWORD="$PGPASSWORD" -p 127.0.0.1::5432 postgres:18.7)
 PGPORT=$(docker port "$container" 5432/tcp)
 export PGPORT=${PGPORT##*:}
-for _ in $(seq 60); do
-  pg_isready -q && break
-  sleep 1
-done
+tools/postgres-tls.sh "$container" "$work/tls"
 pg_isready
 
 echo "== 이전 버전의 마이그레이션 위에 지금 마이그레이션을 다음 배포로 적용"

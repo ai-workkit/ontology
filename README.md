@@ -1242,6 +1242,7 @@ $ bin/ontology -d <저널> check
   - `go test ./...`
   - `go run . lint actions`: `actions/`의 액션 유형 정의를 검사함.
 - 다른 작업(`migrate`)은 Postgres 18에서 `go test -p 1 -tags integration ./migrate/... ./store/... ./actionlog/... ./collect/... ./cmd/collector/... ./worm/... ./authz/... ./retention/... ./api/...`를 실행함.
+  - 서버는 TLS를 켜야 함. `bot-migrate`가 `PGSSLMODE=verify-full`만 받아서 `tools/postgres-tls.sh <컨테이너> <폴더>`로 시험용 인증서를 켜고 `PGHOST=127.0.0.1`, `PGPORT`, `PGSSLMODE=verify-full`, `PGSSLROOTCERT=<폴더>/server.crt`를 줌. 로컬에서도 같음.
   - `-p 1`: `store`, `actionlog`, `collect`의 패키지들, `cmd/collector`, `worm`, `authz`, `retention`, `api`가 같은 서버에 같은 이름의 DB와 역할을 만들어 패키지를 하나씩 실행함.
   - `migrate`: 생성한 SQL을 bot-deploy의 `bot-migrate`로 배포 셋에 나눠 적용함.
   - `store`: `migrations/`를 적용한 DB에서 이력 트리거와 역할별 권한을 확인함. 서버에 `ontology` DB와 역할을 만들었다 지우므로 버려도 되는 서버에서만 실행함.

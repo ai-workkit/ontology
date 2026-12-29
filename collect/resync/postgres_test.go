@@ -29,7 +29,7 @@ import (
 
 // collect/core의 테스트와 같은 판.
 const (
-	botRuntime  = "github.com/bot-loop/bot-runtime@a54a706a0e689c3e58c905ac29c8482e11c0556f"
+	botRuntime  = "github.com/ai-workkit/bot-runtime@4c27e2a72aa5f4de85cdb7f51dd30dca4ac831f5"
 	temporalCLI = "v1.11.0"
 	inboxDB     = "ontology_resync_inbox_test"
 	inboxRole   = "inbox_resync_test"
@@ -90,6 +90,7 @@ func (w *world) exec(t *testing.T, db *pgxpool.Pool, sql string, args ...any) {
 // deployInbox는 bot-runtime의 마이그레이션과 지난 33일의 파티션이 있는 DB와, 수집기의 권한만 가진 역할을 만듦.
 func deployInbox(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	pgtest.RuntimeRoles(t)
 	server := connect(t, "", "postgres")
 	w := &world{}
 	w.exec(t, server, "CREATE DATABASE "+inboxDB)

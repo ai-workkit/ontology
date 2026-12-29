@@ -113,7 +113,7 @@ err = bots.As(ctx, token, authz.ScopeQuery, "open_issues", func(tx pgx.Tx, s aut
 
 ### 토큰 계약의 사본
 
-- `authz/wltoken.v1.json`, `authz/testdata/wltoken.vectors.json`은 bot-runtime cb3790a의 `schema/wltoken.v1.json`, `testdata/wltoken/vectors.json`을 그대로 복사한 것. `TestBotTokenContractIsPinned`가 SHA-256을 봄
+- `authz/wltoken.v1.json`, `authz/testdata/wltoken.vectors.json`은 bot-runtime 4c27e2a의 `schema/wltoken.v1.json`, `testdata/wltoken/vectors.json`을 그대로 복사한 것. `TestBotTokenContractIsPinned`가 SHA-256을 봄
 - 벡터의 키는 RFC 7515와 7517에 실린 시험 키. 운영에서 쓰지 않음
 - 공개 키를 바꾸는 동안에는 PEM 블록 둘을 이어 붙임. 파일은 시작할 때 한 번 읽음
 

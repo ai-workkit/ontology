@@ -59,11 +59,11 @@ func readVectors(t *testing.T) tokenVectors {
 	return file
 }
 
-// 두 파일은 bot-runtime의 커밋 cb3790a8b68aa2cbeb216df9159743666bb5a5db에서 그대로 복사함.
+// 두 파일은 bot-runtime의 커밋 4c27e2a72aa5f4de85cdb7f51dd30dca4ac831f5에서 그대로 복사함.
 func TestBotTokenContractIsPinned(t *testing.T) {
 	for path, want := range map[string]string{
-		"wltoken.v1.json": "4720eccf02232a3bdf7135c01383247e598bbb3871c7a9e2d5e3ad2144be46f6",
-		vectorsPath:       "6b3e03ed1851066cfe10444be748bc9bf1aeba1a16e25bbc665df5c3758bab96",
+		"wltoken.v1.json": "43c9dacc0e16db8118766988d2f71aeedf9f275b063892a303e87947c6f80305",
+		vectorsPath:       "17ae02fd6da4cf5931c19cf3d77ac7504d4f2fc875c4baa20e0da76036a574a0",
 	} {
 		data, err := os.ReadFile(path)
 		if err != nil {
