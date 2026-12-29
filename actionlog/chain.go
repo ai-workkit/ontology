@@ -24,7 +24,7 @@ type Row struct {
 
 const (
 	prefix = "ai-workkit/action-log/v1\x00"
-	// DB의 action_log_hash()가 아직 이 접두사로 기록함. 옮기는 순서는 docs/design/object-store.md 「접두사 옮기기」
+	// 0021 전의 action_log_hash()가 기록한 접두사. 이전 버전의 DB와 함께 도는 동안만 받음. 옮기는 순서는 docs/design/object-store.md 「접두사 옮기기」
 	oldPrefix = "bot-loop/action-log/v1\x00"
 )
 

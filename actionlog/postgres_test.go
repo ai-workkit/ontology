@@ -42,6 +42,8 @@ func TestPostgres(t *testing.T) {
 	t.Run("본문_변조", testTamperedBody)
 	t.Run("권한", testPrivileges)
 	t.Run("배포_권한", testDeployPrivileges)
+	t.Run("접두사", testPrefix)
+	t.Run("접두사_전환", testPrefixSwitch)
 }
 
 // connect는 그 역할의 비밀번호로 접속함. 테스트가 끝나면 닫힘.
@@ -475,6 +477,58 @@ func testRepeatedEvent(t *testing.T) {
 	}
 	expectKinds(t, owner, "proposal:block_ip", "proposal_event:block_ip")
 	expectRefusal(t, "같은 ID", commit(t.Context(), writer, event("1", "1", "approved")), "23505", "")
+}
+
+// 검사는 옛 접두사도 받으므로, DB가 새 접두사로 기록하는지는 Sum과 직접 견줌.
+func testPrefix(t *testing.T) {
+	owner, writer := fresh(t), connect(t, api)
+	mustCommit(t, writer, proposal("1"), event("1", "1", "approved"))
+	var rows []Row
+	if _, err := Read(t.Context(), owner, Point{}, func(row Row) { rows = append(rows, row) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("행 %d개, 원함 2개", len(rows))
+	}
+	for _, row := range rows {
+		if row.Hash != row.Sum() {
+			t.Errorf("%d번 행이 새 접두사가 아님", row.Seq)
+		}
+	}
+}
+
+// 0021은 빈 연쇄에만 적용됨.
+func testPrefixSwitch(t *testing.T) {
+	run := func(db string, args ...string) ([]byte, error) {
+		return exec.Command("psql", append([]string{"-X", "-q", "-1", "-v", "ON_ERROR_STOP=1", "-d", db}, args...)...).CombinedOutput()
+	}
+	for name, test := range map[string]struct {
+		record, refusal string
+	}{
+		"empty": {record: "SELECT"},
+		"used": {
+			record:  "INSERT INTO obj_proposal (id, source_system, source_version, observed_at, markings, action_type) VALUES ('proposal:1', 'api', '1', now(), '{}', 'block_ip')",
+			refusal: "앞 접두사로 해시한 액션 기록이 이미 있음",
+		},
+	} {
+		db := "actionlog_prefix_" + name
+		pgtest.Run(t, exec.Command("psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", "postgres", "-c", "CREATE DATABASE "+db+" TEMPLATE template0"))
+		t.Cleanup(func() {
+			pgtest.Run(t, exec.Command("psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", "postgres", "-c", "DROP DATABASE "+db))
+		})
+		for _, file := range []string{"0001_objects.sql", "0002_history.sql", "0003_grants.sql", "0004_action_log.sql"} {
+			if out, err := run(db, "-f", "../migrations/"+file); err != nil {
+				t.Fatalf("%s: %v\n%s", file, err, out)
+			}
+		}
+		if out, err := run(db, "-c", test.record); err != nil {
+			t.Fatalf("%s: %v\n%s", name, err, out)
+		}
+		out, err := run(db, "-f", "../migrations/0021_action_log_prefix.sql")
+		if test.refusal == "" && err != nil || test.refusal != "" && (err == nil || !strings.Contains(string(out), test.refusal)) {
+			t.Errorf("%s: 오류 %v, %s", name, err, out)
+		}
+	}
 }
 
 func testTamperedChain(t *testing.T) {
