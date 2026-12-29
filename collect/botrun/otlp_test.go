@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bot-loop/bot-record/otelrecord"
-	"github.com/bot-loop/bot-record/record"
+	"github.com/ai-workkit/bot-record/otelrecord"
+	"github.com/ai-workkit/bot-record/record"
 	collector "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	common "go.opentelemetry.io/proto/otlp/common/v1"
 	otlp "go.opentelemetry.io/proto/otlp/trace/v1"
@@ -314,7 +314,7 @@ func TestHandler_Status(t *testing.T) {
 
 // 고정한 스키마에 버전 속성이 생기면 실패함. 그때 schemaVersion의 이름과 아는 버전을 맞춤.
 func TestPinnedSchemaHasNoVersion(t *testing.T) {
-	dir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/bot-loop/bot-record").Output()
+	dir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/ai-workkit/bot-record").Output()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/bot-loop/ontology/schema/action_type.v1.json",
+  "$id": "https://github.com/ai-workkit/ontology/schema/action_type.v1.json",
   "title": "action_type.v1 액션 유형 정의",
   "type": "object",
   "required": [

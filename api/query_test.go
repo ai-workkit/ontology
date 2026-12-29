@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bot-loop/bot-approval/reqauth"
+	"github.com/ai-workkit/bot-approval/reqauth"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gopkg.in/yaml.v3"

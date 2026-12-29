@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bot-loop/ops-board/sketch"
+	"github.com/ai-workkit/ops-board/sketch"
 )
 
 // ErrFormat은 약속한 형식이 아닌 파일. 일부만 읽지 않고 파일 전체를 거부함.

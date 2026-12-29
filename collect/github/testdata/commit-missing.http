@@ -7,4 +7,4 @@ X-Ratelimit-Remaining: 4336
 X-Ratelimit-Reset: 1798045209
 X-Ratelimit-Resource: graphql
 
-{"data":{"node":{"nameWithOwner":"bot-loop/ontology","visibility":"PUBLIC","object":null}}}
+{"data":{"node":{"nameWithOwner":"ai-workkit/ontology","visibility":"PUBLIC","object":null}}}

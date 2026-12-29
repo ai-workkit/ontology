@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/bot-loop/bot-approval/reqauth"
+	"github.com/ai-workkit/bot-approval/reqauth"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 

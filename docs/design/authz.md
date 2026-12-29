@@ -76,7 +76,7 @@ err = bots.As(ctx, token, authz.ScopeQuery, "open_issues", func(tx pgx.Tx, s aut
 
 `Bots.As`의 순서
 
-1. 토큰 검증. 형식은 bot-runtime의 [wltoken.v1](https://github.com/bot-loop/bot-runtime/blob/main/docs/design/tasks/rt-wltoken.md)
+1. 토큰 검증. 형식은 bot-runtime의 [wltoken.v1](https://github.com/ai-workkit/bot-runtime/blob/main/docs/design/tasks/rt-wltoken.md)
 2. 부른 질의가 토큰의 `queries`에, 제안할 액션이 `actions`에 있는지 확인
 3. 읽기 권한의 기준이 되는 주체를 정함
 

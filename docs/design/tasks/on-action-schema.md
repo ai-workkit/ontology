@@ -90,7 +90,7 @@
 - `values`의 값은 1024바이트 이하
 - 값이 없는 선택 파라미터는 `params`에 키를 넣지 않음
 - 값 규칙은 이슈 #31과 `bot-guard#4`가 구현함. 여기서는 두 구현이 따를 뜻을 정함
-- 상한의 출처는 승인 문서 계약임: https://github.com/bot-loop/bot-approval/blob/main/docs/design/tasks/ba-v2.md, https://github.com/bot-loop/bot-guard/blob/main/docs/design/tasks/bg-v2x.md
+- 상한의 출처는 승인 문서 계약임: https://github.com/ai-workkit/bot-approval/blob/main/docs/design/tasks/ba-v2.md, https://github.com/ai-workkit/bot-guard/blob/main/docs/design/tasks/bg-v2x.md
 
 ### 대상
 
@@ -257,7 +257,7 @@ readback이 성공한 뒤 위에서부터 차례로 씀.
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/bot-loop/ontology/schema/action_type.v1.json",
+  "$id": "https://github.com/ai-workkit/ontology/schema/action_type.v1.json",
   "title": "action_type.v1 액션 유형 정의",
   "type": "object",
   "required": [

@@ -24,7 +24,7 @@ type Row struct {
 
 // Sum은 행의 내용으로 다시 계산한 hash. migrations의 action_log_hash()와 같은 형식임.
 func (r Row) Sum() Hash {
-	b := []byte("bot-loop/action-log/v1\x00")
+	b := []byte("ai-workkit/action-log/v1\x00")
 	b = binary.BigEndian.AppendUint64(b, uint64(r.Seq))
 	b = append(b, r.Prev[:]...)
 	b = append(b, r.Ref[:]...)

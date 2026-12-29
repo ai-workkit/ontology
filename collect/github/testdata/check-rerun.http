@@ -7,4 +7,4 @@ X-Ratelimit-Remaining: 3596
 X-Ratelimit-Reset: 1798045583
 X-Ratelimit-Resource: graphql
 
-{"data":{"node":{"databaseId":158728856601,"name":"cnpg-failover","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-23T16:08:12Z","completedAt":"2026-12-23T16:17:37Z","repository":{"id":"R_kgDOWczNvA","nameWithOwner":"bot-loop/bot-deploy","visibility":"PUBLIC"},"checkSuite":{"createdAt":"2026-12-23T15:55:26Z","commit":{"oid":"bab541c593b48a578b8c8c917784ae574c86e53f"},"workflowRun":{"runAttempt":2,"file":{"path":".github/workflows/ci.yml"}}}}}}
+{"data":{"node":{"databaseId":158728856601,"name":"cnpg-failover","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-23T16:08:12Z","completedAt":"2026-12-23T16:17:37Z","repository":{"id":"R_kgDOWczNvA","nameWithOwner":"ai-workkit/bot-deploy","visibility":"PUBLIC"},"checkSuite":{"createdAt":"2026-12-23T15:55:26Z","commit":{"oid":"bab541c593b48a578b8c8c917784ae574c86e53f"},"workflowRun":{"runAttempt":2,"file":{"path":".github/workflows/ci.yml"}}}}}}

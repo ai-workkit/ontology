@@ -105,7 +105,7 @@ SELECT (jsonb_populate_record(NULL::obj_repo, state)).* FROM object_history('obj
 | `hash` | 아래 |
 
 ```text
-hash = sha256("bot-loop/action-log/v1\0" ‖ seq(8바이트, 빅 엔디언) ‖ prev_hash(32) ‖ ref(16) ‖ digest(32) ‖ kind(UTF-8))
+hash = sha256("ai-workkit/action-log/v1\0" ‖ seq(8바이트, 빅 엔디언) ‖ prev_hash(32) ‖ ref(16) ‖ digest(32) ‖ kind(UTF-8))
 ```
 
 - 본문은 행의 `to_jsonb`에서 맨 위 단계의 빈 값, `valid_from`, `Proposal`의 `status`를 뺀 글(`action_body()`). 시간대는 UTC로 고정함
@@ -114,8 +114,8 @@ hash = sha256("bot-loop/action-log/v1\0" ‖ seq(8바이트, 빅 엔디언) ‖ 
 
 | 행 | `hash` |
 |---|---|
-| `seq` 1, 첫 행, `digest`는 `sha256("abc")`, `kind`는 `proposal:block_ip` | `82aa5564f15a98a665bb0b6dff82e1891b3123f3787c1aff4ed54ce6e8f17719` |
-| `seq` 2, 앞 행은 위, `digest`는 0, `kind`는 `erase` | `4bd36bf98765ee07f172a3439b83db4ffecbbf4b306967b8251613751bd3851b` |
+| `seq` 1, 첫 행, `digest`는 `sha256("abc")`, `kind`는 `proposal:block_ip` | `29ebc83e0bd0a22378d98a9a24a020a9be48ceeb7f979d6911775201569ba271` |
+| `seq` 2, 앞 행은 위, `digest`는 0, `kind`는 `erase` | `9ae71caa2e2503a17014d9ad843f9e52e291ba551a779c8b9bd73f5054f18065` |
 
 ### 상태
 

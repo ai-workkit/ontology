@@ -16,11 +16,11 @@ var testRef = [16]byte{6: 0x40, 8: 0x80, 15: 1}
 func TestSum_Golden(t *testing.T) {
 	first := Row{Seq: 1, Ref: testRef, Kind: "proposal:block_ip", Digest: sha256.Sum256([]byte("abc"))}
 	first.Hash = first.Sum()
-	if got := fmt.Sprintf("%x", first.Hash); got != "82aa5564f15a98a665bb0b6dff82e1891b3123f3787c1aff4ed54ce6e8f17719" {
+	if got := fmt.Sprintf("%x", first.Hash); got != "29ebc83e0bd0a22378d98a9a24a020a9be48ceeb7f979d6911775201569ba271" {
 		t.Errorf("첫 행 %s", got)
 	}
 	second := Row{Seq: 2, Ref: testRef, Kind: "erase", Prev: first.Hash}
-	if got := fmt.Sprintf("%x", second.Sum()); got != "4bd36bf98765ee07f172a3439b83db4ffecbbf4b306967b8251613751bd3851b" {
+	if got := fmt.Sprintf("%x", second.Sum()); got != "9ae71caa2e2503a17014d9ad843f9e52e291ba551a779c8b9bd73f5054f18065" {
 		t.Errorf("둘째 행 %s", got)
 	}
 }

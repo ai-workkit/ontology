@@ -105,7 +105,7 @@ type Validator struct {
 }
 
 // 스키마를 등록하는 주소. 식별자일 뿐이고 내려받지 않음.
-const schemaURL = "https://github.com/bot-loop/ontology/schema/ontology.v1.json"
+const schemaURL = "https://github.com/ai-workkit/ontology/schema/ontology.v1.json"
 
 // denyLoader는 스키마가 바깥 파일이나 주소에 기대지 못하게 함.
 type denyLoader struct{}

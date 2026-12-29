@@ -11,9 +11,9 @@ paths:
         호출자는 approval만 받음. 200이고 allowed가 true일 때만 승인하고, 연결 실패를 포함한 나머지는 모두 거부로 다룸.
         서명은 bot-approval의 reqauth. 판단의 기한은 1초이고 규칙은 docs/design/authz.md에 있음.
       parameters:
-        - {name: X-Bot-Loop-Caller, in: header, required: true, schema: {const: approval}}
-        - {name: X-Bot-Loop-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
-        - {name: X-Bot-Loop-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
+        - {name: X-Ai-Workkit-Caller, in: header, required: true, schema: {const: approval}}
+        - {name: X-Ai-Workkit-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
+        - {name: X-Ai-Workkit-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
       requestBody:
         required: true
         description: 4KiB까지
@@ -50,9 +50,9 @@ paths:
         호출자는 bot-runtime만 받음. 200이고 audience가 room일 때만 방에 게시하고, 연결 실패를 포함한 나머지는 모두 요청자에게만 보냄.
         누가 무엇을 못 보는지는 알려 주지 않음. 서명은 bot-approval의 reqauth. 판단의 기한은 3초이고 규칙은 docs/design/authz.md에 있음.
       parameters:
-        - {name: X-Bot-Loop-Caller, in: header, required: true, schema: {const: bot-runtime}}
-        - {name: X-Bot-Loop-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
-        - {name: X-Bot-Loop-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
+        - {name: X-Ai-Workkit-Caller, in: header, required: true, schema: {const: bot-runtime}}
+        - {name: X-Ai-Workkit-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
+        - {name: X-Ai-Workkit-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
       requestBody:
         required: true
         description: 256KiB까지
@@ -89,9 +89,9 @@ paths:
         호출자는 ontology-ui만 받음. 결과는 subject에게 보이는 객체이고, 볼 수 없는 것이 있는지와 그 수는 알려 주지 않음.
         링크 4단계, 결과 1만 개, 10초를 넘으면 일부 결과 없이 오류만 돌려줌. 서명은 bot-approval의 reqauth이고 규칙은 docs/design/query.md에 있음.
       parameters:
-        - {name: X-Bot-Loop-Caller, in: header, required: true, schema: {const: ontology-ui}}
-        - {name: X-Bot-Loop-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
-        - {name: X-Bot-Loop-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
+        - {name: X-Ai-Workkit-Caller, in: header, required: true, schema: {const: ontology-ui}}
+        - {name: X-Ai-Workkit-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
+        - {name: X-Ai-Workkit-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
       requestBody:
         required: true
         description: 64KiB까지
@@ -142,9 +142,9 @@ paths:
         응답의 형식은 bot-approval docs/gate-api.md 「이슈 조회 API 응답 형식」을 따름.
       parameters:
         - {name: id, in: path, required: true, schema: {type: string, pattern: '^issue:[A-Za-z0-9_=-]+$'}}
-        - {name: X-Bot-Loop-Caller, in: header, required: true, schema: {const: approval}}
-        - {name: X-Bot-Loop-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
-        - {name: X-Bot-Loop-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
+        - {name: X-Ai-Workkit-Caller, in: header, required: true, schema: {const: approval}}
+        - {name: X-Ai-Workkit-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
+        - {name: X-Ai-Workkit-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
       responses:
         '200':
           description: 찾음

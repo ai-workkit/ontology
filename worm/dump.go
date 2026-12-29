@@ -14,7 +14,7 @@ import (
 	"ontology/actionlog"
 )
 
-const format = "bot-loop/action-log-dump/v1"
+const format = "ai-workkit/action-log-dump/v1"
 
 // link는 앞 덤프를 가리킴.
 type link struct {

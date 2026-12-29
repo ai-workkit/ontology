@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bot-loop/bot-approval/reqauth"
+	"github.com/ai-workkit/bot-approval/reqauth"
 	"gopkg.in/yaml.v3"
 
 	"ontology/authz"
