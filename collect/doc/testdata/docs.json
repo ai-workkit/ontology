@@ -1,0 +1,31 @@
+{
+  "objects": [
+    {
+      "id": "doc:github/acme/wiki/norms/배포.md",
+      "type": "Doc",
+      "source_system": "llm-wiki",
+      "kind": "wiki",
+      "title": "배포",
+      "url": "https://github.com/acme/wiki/blob/main/norms/%EB%B0%B0%ED%8F%AC.md",
+      "source_hash": "a9b84527df4a9c65576163a1602bd9f53c730b5758f34d8019e42040bcfeb1b0",
+      "canonical": true
+    },
+    {
+      "id": "doc:github/acme/wiki/wiki/결제 조사.md",
+      "type": "Doc",
+      "source_system": "llm-wiki",
+      "kind": "wiki",
+      "title": "결제 조사",
+      "url": "https://github.com/acme/wiki/blob/main/wiki/%EA%B2%B0%EC%A0%9C%20%EC%A1%B0%EC%82%AC.md",
+      "source_hash": "7af476f9bb280df994c842189f7dd02caea2e295133fc5612a28c78924b30f48",
+      "canonical": false
+    }
+  ],
+  "links": [
+    {
+      "type": "doc_owned_by",
+      "from": "doc:github/acme/wiki/norms/배포.md",
+      "to": "team:platform"
+    }
+  ]
+}
