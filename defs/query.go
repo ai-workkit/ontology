@@ -15,16 +15,17 @@ import (
 
 // Query는 저장된 질의 하나. Where와 Follow의 {이름}은 Bind가 파라미터의 값으로 바꿈.
 type Query struct {
-	Name           string       `yaml:"name"`
-	Description    string       `yaml:"description"`
-	Params         []QueryParam `yaml:"params"`
-	Type           string       `yaml:"type"`
-	Where          []string     `yaml:"where"`
-	Follow         []QueryStep  `yaml:"follow"`
-	Order          string       `yaml:"order"`
-	Properties     []string     `yaml:"properties"` // 응답에 넣을 속성
-	MaxObjects     int          `yaml:"max_objects"`
-	TimeoutSeconds int          `yaml:"timeout_seconds"`
+	Name           string        `yaml:"name"`
+	Description    string        `yaml:"description"`
+	Params         []QueryParam  `yaml:"params"`
+	Type           string        `yaml:"type"`
+	Where          []string      `yaml:"where"`
+	Follow         []QueryStep   `yaml:"follow"`
+	Without        [][]QueryStep `yaml:"without"` // 스키마가 파라미터를 받지 않음
+	Order          string        `yaml:"order"`
+	Properties     []string      `yaml:"properties"` // 응답에 넣을 속성
+	MaxObjects     int           `yaml:"max_objects"`
+	TimeoutSeconds int           `yaml:"timeout_seconds"`
 }
 
 // QueryParam의 Min, Max, Default는 int에만 있음. Default가 없으면 필수.
@@ -38,11 +39,12 @@ type QueryParam struct {
 }
 
 type QueryStep struct {
-	Link    string   `yaml:"link"`
-	Reverse bool     `yaml:"reverse"`
-	To      string   `yaml:"to"`
-	Depth   int      `yaml:"depth"`
-	Where   []string `yaml:"where"`
+	Link    string        `yaml:"link"`
+	Reverse bool          `yaml:"reverse"`
+	To      string        `yaml:"to"`
+	Depth   int           `yaml:"depth"`
+	Where   []string      `yaml:"where"`
+	Without [][]QueryStep `yaml:"without"` // Query.Without의 단계에만 있음
 }
 
 const queriesDir = "queries"

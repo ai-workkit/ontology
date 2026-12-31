@@ -192,13 +192,24 @@ func TestStoredDefinitions(t *testing.T) {
 		got[name] = fmt.Sprintf("%s -> %s: %s, %d개, %d초", strings.Join(params, " "), st.typ, strings.Join(q.Properties, " "), q.MaxObjects, q.TimeoutSeconds)
 		// 시작 유형과 따라간 링크마다 객체 표를 하나 읽고, 읽을 때마다 거름
 		steps, _, _ := strings.Cut(st.sql, ",\nfound AS")
-		if n := len(regexp.MustCompile(filter).FindAllString(steps, -1)); n != len(q.Follow)+1 || strings.Count(steps, `"obj_`) != n {
-			t.Errorf("%s: 거름 %d개, 단계 %d개: %s", name, n, len(q.Follow)+1, steps)
+		if n := len(regexp.MustCompile(filter).FindAllString(steps, -1)); n != len(q.Follow)+1+hops(q.Without) || strings.Count(steps, `"obj_`) != n {
+			t.Errorf("%s: 거름 %d개, 단계 %d개: %s", name, n, len(q.Follow)+1+hops(q.Without), steps)
 		}
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("정의 %q\n기대값 %q", got, want)
 	}
+}
+
+// hops는 without이 건너는 링크의 수.
+func hops(paths [][]defs.QueryStep) int {
+	n := 0
+	for _, path := range paths {
+		for _, step := range path {
+			n += 1 + hops(step.Without)
+		}
+	}
+	return n
 }
 
 func TestStoredValueIsArgument(t *testing.T) {
@@ -223,18 +234,26 @@ func TestNewStoredRejects(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*defs.Query){
-		"없는 유형":       func(q *defs.Query) { q.Type = "Nothing" },
-		"없는 링크":       func(q *defs.Query) { q.Follow = []defs.QueryStep{{Link: "nothing"}} },
-		"없는 조건 속성":    func(q *defs.Query) { q.Where = []string{"nothing={p}"} },
-		"가림 속성의 조건":   func(q *defs.Query) { q.Where = []string{"author={p}"} },
-		"정수 속성에 글자":   func(q *defs.Query) { q.Where = []string{"number={p}"} },
-		"참거짓 속성에 글자":  func(q *defs.Query) { q.Where = []string{"draft={p}"} },
-		"시각 속성에 글자":   func(q *defs.Query) { q.Where = []string{"merged_at>={p}"} },
-		"없는 응답 속성":    func(q *defs.Query) { q.Properties = []string{"nothing"} },
-		"가림 응답 속성":    func(q *defs.Query) { q.Properties = []string{"author"} },
-		"표지를 응답에 넣음":  func(q *defs.Query) { q.Properties = []string{"markings"} },
-		"따로 있는 공통 속성": func(q *defs.Query) { q.Properties = []string{"id"} },
-		"없는 정렬 속성":    func(q *defs.Query) { q.Order = "nothing" },
+		"없는 유형":        func(q *defs.Query) { q.Type = "Nothing" },
+		"없는 링크":        func(q *defs.Query) { q.Follow = []defs.QueryStep{{Link: "nothing"}} },
+		"없는 조건 속성":     func(q *defs.Query) { q.Where = []string{"nothing={p}"} },
+		"가림 속성의 조건":    func(q *defs.Query) { q.Where = []string{"author={p}"} },
+		"정수 속성에 글자":    func(q *defs.Query) { q.Where = []string{"number={p}"} },
+		"참거짓 속성에 글자":   func(q *defs.Query) { q.Where = []string{"draft={p}"} },
+		"시각 속성에 글자":    func(q *defs.Query) { q.Where = []string{"merged_at>={p}"} },
+		"없는 응답 속성":     func(q *defs.Query) { q.Properties = []string{"nothing"} },
+		"가림 응답 속성":     func(q *defs.Query) { q.Properties = []string{"author"} },
+		"표지를 응답에 넣음":   func(q *defs.Query) { q.Properties = []string{"markings"} },
+		"따로 있는 공통 속성":  func(q *defs.Query) { q.Properties = []string{"id"} },
+		"없는 정렬 속성":     func(q *defs.Query) { q.Order = "nothing" },
+		"빼는 조건의 없는 링크": func(q *defs.Query) { q.Without = [][]defs.QueryStep{{{Link: "nothing"}}} },
+		"빼는 조건의 다른 방향": func(q *defs.Query) { q.Without = [][]defs.QueryStep{{{Link: "proposal_targets"}}} },
+		"빼는 조건의 여러 유형": func(q *defs.Query) {
+			q.Without = [][]defs.QueryStep{{{Link: "pr_fixes"}, {Link: "proposal_evidence", Reverse: true}, {Link: "proposal_evidence"}}}
+		},
+		"빼는 조건의 가림 속성": func(q *defs.Query) {
+			q.Without = [][]defs.QueryStep{{{Link: "pr_fixes", Without: [][]defs.QueryStep{{{Link: "pr_fixes", Reverse: true, Where: []string{"author=x"}}}}}}}
+		},
 		"다섯 단계": func(q *defs.Query) {
 			q.Type, q.Properties = "Endpoint", []string{"route"}
 			q.Where = []string{"route={p}"}

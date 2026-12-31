@@ -46,6 +46,7 @@ func TestTimeRange(t *testing.T) {
 		"2026-12-01T09:00:00+09:00": {at(12, 1, 9, 0, 0), at(12, 1, 9, 0, 1)},
 		"7d":                        {at(12, 2, 15, 30, 0), at(12, 2, 15, 30, 0).Add(time.Millisecond)},
 		"4w":                        {at(11, 9, 0, 0, 0), at(11, 9, 0, 0, 0).Add(time.Millisecond)},
+		"now":                       {now, now.Add(time.Millisecond)},
 		"0w":                        {at(12, 7, 0, 0, 0), at(12, 7, 0, 0, 0).Add(time.Millisecond)},
 	} {
 		if from, to, err := TimeRange(value, now, seoul); err != nil || !from.Equal(want[0]) || !to.Equal(want[1]) {

@@ -331,6 +331,11 @@ GRANT SELECT,
 SELECT keep_policy('link_endpoint_of', 'read', 'FOR ALL TO ontology_analyst, ontology_api USING ((EXISTS (SELECT FROM obj_endpoint o WHERE o.id = link_endpoint_of.from_id)) AND (EXISTS (SELECT FROM obj_service o WHERE o.id = link_endpoint_of.to_id))) WITH CHECK (true)');
 SELECT keep_policy('link_endpoint_of', 'work', 'FOR ALL TO ontology_derive, ontology_sync_ops_board USING (true) WITH CHECK (true)');
 
+GRANT SELECT ON link_execution_created TO ontology_analyst, ontology_api, ontology_derive;
+GRANT INSERT ("from_id", "to_id", "props", "source_version", "observed_at") ON link_execution_created TO ontology_api;
+SELECT keep_policy('link_execution_created', 'read', 'FOR ALL TO ontology_analyst, ontology_api USING ((EXISTS (SELECT FROM obj_execution o WHERE o.id = link_execution_created.from_id)) AND (EXISTS (SELECT FROM obj_ip_block o WHERE o.id = link_execution_created.to_id) OR EXISTS (SELECT FROM obj_issue o WHERE o.id = link_execution_created.to_id) OR EXISTS (SELECT FROM obj_mute o WHERE o.id = link_execution_created.to_id))) WITH CHECK (true)');
+SELECT keep_policy('link_execution_created', 'work', 'FOR ALL TO ontology_derive USING (true) WITH CHECK (true)');
+
 GRANT SELECT ON link_execution_of TO ontology_analyst, ontology_api, ontology_derive;
 GRANT INSERT ("from_id", "to_id", "props", "source_version", "observed_at") ON link_execution_of TO ontology_api;
 SELECT keep_policy('link_execution_of', 'read', 'FOR ALL TO ontology_analyst, ontology_api USING ((EXISTS (SELECT FROM obj_execution o WHERE o.id = link_execution_of.from_id)) AND (EXISTS (SELECT FROM obj_proposal o WHERE o.id = link_execution_of.to_id))) WITH CHECK (true)');
@@ -420,6 +425,11 @@ GRANT SELECT,
     ON link_pr_in TO ontology_sync_github;
 SELECT keep_policy('link_pr_in', 'read', 'FOR ALL TO ontology_analyst, ontology_api USING ((EXISTS (SELECT FROM obj_pull_request o WHERE o.id = link_pr_in.from_id)) AND (EXISTS (SELECT FROM obj_repo o WHERE o.id = link_pr_in.to_id))) WITH CHECK (true)');
 SELECT keep_policy('link_pr_in', 'work', 'FOR ALL TO ontology_derive, ontology_sync_github USING (true) WITH CHECK (true)');
+
+GRANT SELECT ON link_proposal_evidence TO ontology_analyst, ontology_api, ontology_derive;
+GRANT INSERT ("from_id", "to_id", "props", "source_version", "observed_at") ON link_proposal_evidence TO ontology_api;
+SELECT keep_policy('link_proposal_evidence', 'read', 'FOR ALL TO ontology_analyst, ontology_api USING ((EXISTS (SELECT FROM obj_proposal o WHERE o.id = link_proposal_evidence.from_id)) AND (EXISTS (SELECT FROM obj_alert o WHERE o.id = link_proposal_evidence.to_id) OR EXISTS (SELECT FROM obj_endpoint o WHERE o.id = link_proposal_evidence.to_id) OR EXISTS (SELECT FROM obj_finding o WHERE o.id = link_proposal_evidence.to_id) OR EXISTS (SELECT FROM obj_incident o WHERE o.id = link_proposal_evidence.to_id) OR EXISTS (SELECT FROM obj_thread o WHERE o.id = link_proposal_evidence.to_id))) WITH CHECK (true)');
+SELECT keep_policy('link_proposal_evidence', 'work', 'FOR ALL TO ontology_derive USING (true) WITH CHECK (true)');
 
 GRANT SELECT ON link_proposal_targets TO ontology_analyst, ontology_api, ontology_derive;
 GRANT INSERT ("from_id", "to_id", "props", "source_version", "observed_at") ON link_proposal_targets TO ontology_api;

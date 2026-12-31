@@ -43,6 +43,8 @@ func TestLoadQueriesRejects(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, c := range map[string]struct{ from, to, want string }{
+		"빼는 조건의 파라미터":         {"properties: [name]", "without: [[{link: a, where: ['b={team}']}]]\nproperties: [name]", "#/without/0/0/where/0: schema/pattern"},
+		"빼는 조건의 depth":        {"properties: [name]", "without: [[{link: a, depth: 2}]]\nproperties: [name]", "#/without/0/0: schema/additionalProperties"},
 		"SQL을 적을 자리가 없음":      {"type: Team", "type: Team\nsql: SELECT 1", "#: schema/additionalProperties"},
 		"결과 상한이 없음":           {"max_objects: 10\n", "", "#: schema/required"},
 		"결과 상한이 1만을 넘음":       {"max_objects: 10", "max_objects: 10001", "#/max_objects: schema/maximum"},

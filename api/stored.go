@@ -49,13 +49,26 @@ func (s Stored) plan(q defs.Query, given map[string]string) (plan, error) {
 	if err != nil {
 		return plan{}, bad("%v", err)
 	}
-	a := ask{Type: q.Type, Where: q.Where, Order: q.Order, Limit: q.MaxObjects}
-	for _, f := range q.Follow {
-		a.Follow = append(a.Follow, follow{Link: f.Link, Reverse: f.Reverse, To: f.To, Depth: f.Depth, Where: f.Where})
-	}
+	a := ask{Type: q.Type, Where: q.Where, Order: q.Order, Limit: q.MaxObjects, Follow: steps(q.Follow), Without: paths(q.Without)}
 	p, err := newPlan(s.set, a, time.Now())
 	p.max, p.properties = q.MaxObjects, q.Properties
 	return p, err
+}
+
+func steps(from []defs.QueryStep) []follow {
+	var out []follow
+	for _, f := range from {
+		out = append(out, follow{Link: f.Link, Reverse: f.Reverse, To: f.To, Depth: f.Depth, Where: f.Where, Without: paths(f.Without)})
+	}
+	return out
+}
+
+func paths(from [][]defs.QueryStep) [][]follow {
+	var out [][]follow
+	for _, path := range from {
+		out = append(out, steps(path))
+	}
+	return out
 }
 
 // StoredQuery는 GET /v1/queries/{name}. 부르는 쪽은 이름과 파라미터만 정함. 규칙은 docs/design/stored-queries.md에 있음.

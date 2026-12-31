@@ -40,9 +40,13 @@ var timeLayouts = []struct {
 // TimeRange는 value가 가리키는 구간 [from, to)다. loc은 시간대를 적지 않은 값의 시간대다.
 // 날짜만 적으면 그날 하루, 분까지 적으면 그 1분, 초까지 적으면 그 1초다.
 // "7d"는 now에서 달력으로 7일 전의 그 순간이다. software-factory의 stats -since와 같은 표기이고 같은 때를 가리킨다.
+// "now"는 now의 그 순간이다.
 // "4w"는 now에서 28일 전이 든 주의 월요일 0시다. 그때부터 지금까지가 온 주 넷과 이번 주다. "0w"는 이번 주 월요일 0시다.
 // 7d와 4w의 날은 now의 시간대로 가른다.
 func TimeRange(value string, now time.Time, loc *time.Location) (from, to time.Time, err error) {
+	if value == "now" {
+		return now, now.Add(time.Millisecond), nil
+	}
 	// 16비트로 읽어 부호가 붙은 수와 AddDate가 넘치는 큰 수를 거른다. 저널의 시각은 밀리초라서 1밀리초가 한 순간이다.
 	if days, ok := strings.CutSuffix(value, "d"); ok {
 		if n, err := strconv.ParseUint(days, 10, 16); err == nil && n > 0 {
@@ -62,7 +66,7 @@ func TimeRange(value string, now time.Time, loc *time.Location) (from, to time.T
 			return from, l.next(from), nil
 		}
 	}
-	return from, to, fmt.Errorf("시각 %q를 읽을 수 없습니다 (2026-12-01, 2026-12-01T09:00, 2026-12-01T09:00:00, 2026-12-01T09:00:00+09:00, 7d 같은 날수, 또는 4w 같은 주의 수)", value)
+	return from, to, fmt.Errorf("시각 %q를 읽을 수 없습니다 (2026-12-01, 2026-12-01T09:00, 2026-12-01T09:00:00, 2026-12-01T09:00:00+09:00, 7d 같은 날수, 4w 같은 주의 수, 또는 now)", value)
 }
 
 // SinceMonday는 t의 날이 그 주의 월요일에서 며칠 뒤인지다. 주는 월요일에 시작한다.

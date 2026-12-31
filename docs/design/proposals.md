@@ -55,8 +55,21 @@
 - `param_order`: `params`는 `jsonb`라 순서를 잃음. 승인 카드와 승인 문서의 해시는 정의의 순서로 계산하므로 따로 남김. 정의가 바뀐 뒤에도 앞서 낸 제안을 그대로 돌려줄 수 있음
 - `attachments`: 이름, SHA-256, 크기. 내용은 저장하지 않음
 - `on_behalf_of`: 토큰의 계정이 아니라 `person:<id>`. 예약 실행이면 빈 글자
-- 이미 있는 객체를 바꾸는 액션이면 `proposal_targets` 링크를 더함. 새로 만드는 액션은 대상이 아직 없어 `target_ref`만 남김
+- 이미 있는 객체를 바꾸는 액션이면 `proposal_targets` 링크를 더함. 새로 만드는 액션은 대상이 아직 없어 `target_ref`만 남기고, 만든 뒤 `execution_created`로 이음
 - `proposed_in`이 가리키는 `BotRun`은 실행이 끝난 뒤 생김. 그때까지 링크는 보이지 않고 `run` 속성으로 찾음
+
+## 근거와 만든 객체의 링크
+
+| 링크 | 잇는 것 | 잇는 때 |
+|---|---|---|
+| `proposal_evidence` | `evidence` 파라미터와 `evidence_refs`의 객체 가운데 액션의 `evidence`가 받는 유형(`Alert`, `Endpoint`, `Finding`, `Incident`, `Thread`) | 제안을 기록할 때 |
+| `execution_created` | `create_issue`는 `key`가 `external_ref`와 같은 `Issue`, `block_ip`와 `mute_alert`는 ID에 제안 ID가 든 `IpBlock`과 `Mute` | 실행 기록을 커밋할 때, 이슈를 쓸 때 |
+
+- DB의 트리거가 이음(`migrations/0030_evidence_links.sql`). 이슈의 ID는 실행기가 모르고 이슈 수집은 실행 기록보다 늦어, 수집기가 이슈를 쓸 때도 이어야 함. 수집기에 액션 기록을 쓰는 권한을 주지 않음
+- 실행 하나에는 처음 이은 객체만 둠. 저장소 이름을 다시 쓰면 다른 이슈가 같은 `key`로 올 수 있음
+- 링크는 양 끝이 보이는 사람에게만 보임. 제안한 뒤 근거의 표지가 바뀌면 제안은 보여도 링크는 보이지 않음
+- 근거가 다른 유형이면 링크가 없고 `evidence_refs`에만 있음. 행 보안이 끝 유형의 표를 모두 읽어 `Commit`이나 `BotRun`을 넣으면 질의가 느려짐
+- `open_pr`이 만든 PR은 잇지 않음. `external_ref`의 형식을 아직 정하지 않음
 
 ## 승인 게이트가 읽는 제안
 

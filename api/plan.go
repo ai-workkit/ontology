@@ -29,23 +29,26 @@ const (
 
 // ask는 POST /v1/query의 본문. 필드의 뜻은 docs/design/query.md에 있음.
 type ask struct {
-	Subject  string   `json:"subject"`
-	Type     string   `json:"type"`
-	Where    []string `json:"where"`
-	Follow   []follow `json:"follow"`
-	Count    []string `json:"count"` // nil이면 객체, 빈 목록이면 전체 수
-	Order    string   `json:"order"`
-	Limit    int      `json:"limit"`
-	Cursor   string   `json:"cursor"`
-	TimeZone string   `json:"time_zone"`
+	Subject string   `json:"subject"`
+	Type    string   `json:"type"`
+	Where   []string `json:"where"`
+	Follow  []follow `json:"follow"`
+	// Without은 저장된 질의만 씀. 시작 유형의 객체에서 차례로 이어진 것이 있으면 뺌
+	Without  [][]follow `json:"-"`
+	Count    []string   `json:"count"` // nil이면 객체, 빈 목록이면 전체 수
+	Order    string     `json:"order"`
+	Limit    int        `json:"limit"`
+	Cursor   string     `json:"cursor"`
+	TimeZone string     `json:"time_zone"`
 }
 
 type follow struct {
-	Link    string   `json:"link"`
-	Reverse bool     `json:"reverse"`
-	To      string   `json:"to"`
-	Depth   int      `json:"depth"`
-	Where   []string `json:"where"`
+	Link    string     `json:"link"`
+	Reverse bool       `json:"reverse"`
+	To      string     `json:"to"`
+	Depth   int        `json:"depth"`
+	Where   []string   `json:"where"`
+	Without [][]follow `json:"-"`
 }
 
 // refusal은 부르는 쪽이 요청을 고쳐야 하는 거부. reason에는 요청에 든 글자와 정의의 이름만 넣음.
@@ -145,6 +148,7 @@ type builder struct {
 	args    []any
 	with    []string
 	steps   int
+	aliases int // without의 객체 표에 붙인 별명의 수
 }
 
 // statement는 DB에 보낼 문장. typ은 결과로 나오는 객체의 유형.
@@ -166,7 +170,11 @@ func (p plan) statement(s authz.Subject) (statement, error) {
 	if err != nil {
 		return none, err
 	}
-	last := b.cte("SELECT o.id FROM " + table(at) + " o WHERE " + where)
+	without, err := b.without("o", at, p.ask.Without)
+	if err != nil {
+		return none, err
+	}
+	last := b.cte("SELECT o.id FROM " + table(at) + " o WHERE " + where + without)
 	for _, f := range p.ask.Follow {
 		if at, last, err = b.follow(at, last, f); err != nil {
 			return none, err
@@ -236,24 +244,79 @@ func sides(reverse bool) (near, far string) {
 	return "from_id", "to_id"
 }
 
-// follow는 단계 last의 객체에서 링크를 따라 닿은 유형과 그 단계를 돌려줌.
-func (b *builder) follow(at defs.Object, last string, f follow) (defs.Object, string, error) {
-	none := defs.Object{}
+// target은 at에서 f의 링크로 닿는 유형.
+func (b *builder) target(at defs.Object, f follow) (defs.Link, defs.Object, error) {
 	link, ok := b.set.Links[f.Link]
 	if !ok || link.Deprecated {
-		return none, "", bad("없는 링크 %q", f.Link)
+		return defs.Link{}, defs.Object{}, bad("없는 링크 %q", f.Link)
 	}
 	ends := b.ends(link, at.Name, f.Reverse)
 	to := f.To
 	switch {
 	case len(ends) == 0:
-		return none, "", bad("%s에서 %s로 갈 수 없음. 방향은 reverse로 바꿈", at.Name, f.Link)
+		return defs.Link{}, defs.Object{}, bad("%s에서 %s로 갈 수 없음. 방향은 reverse로 바꿈", at.Name, f.Link)
 	case to == "" && len(ends) > 1:
-		return none, "", bad("%s로 갈 수 있는 유형이 여럿임. to에 하나를 적음: %s", f.Link, strings.Join(ends, ", "))
+		return defs.Link{}, defs.Object{}, bad("%s로 갈 수 있는 유형이 여럿임. to에 하나를 적음: %s", f.Link, strings.Join(ends, ", "))
 	case to == "":
 		to = ends[0]
 	case !slices.Contains(ends, to):
-		return none, "", bad("%s에서 %s로 %q에 갈 수 없음: %s", at.Name, f.Link, to, strings.Join(ends, ", "))
+		return defs.Link{}, defs.Object{}, bad("%s에서 %s로 %q에 갈 수 없음: %s", at.Name, f.Link, to, strings.Join(ends, ", "))
+	}
+	return link, b.set.Objects[to], nil
+}
+
+// without은 별명 from인 객체에서 paths 가운데 하나라도 끝까지 이어지면 빼는 조건.
+// 보이는 객체만 지나므로 볼 수 없는 것 때문에 빠지지 않음.
+func (b *builder) without(from string, at defs.Object, paths [][]follow) (string, error) {
+	var sql strings.Builder
+	for _, path := range paths {
+		reached, err := b.reached(from, at, path)
+		if err != nil {
+			return "", err
+		}
+		sql.WriteString(" AND NOT " + reached)
+	}
+	return sql.String(), nil
+}
+
+func (b *builder) reached(from string, at defs.Object, path []follow) (string, error) {
+	f := path[0]
+	link, target, err := b.target(at, f)
+	if err != nil {
+		return "", err
+	}
+	b.aliases++
+	alias := fmt.Sprintf("w%d", b.aliases)
+	parts := []string{}
+	for _, c := range f.Where {
+		part, err := b.condition(alias, target, c)
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, part)
+	}
+	rest, err := b.without(alias, target, f.Without)
+	if err != nil {
+		return "", err
+	}
+	if len(path) > 1 {
+		next, err := b.reached(alias, target, path[1:])
+		if err != nil {
+			return "", err
+		}
+		rest += " AND " + next
+	}
+	near, far := sides(f.Reverse)
+	return fmt.Sprintf("EXISTS (SELECT FROM %s l JOIN %s %s ON %[3]s.id = l.%s WHERE l.%s = %s.id AND %s%s)",
+		ident("link_"+link.Name), table(target), alias, far, near, from, strings.Join(append(parts, b.visible(alias)), " AND "), rest), nil
+}
+
+// follow는 단계 last의 객체에서 링크를 따라 닿은 유형과 그 단계를 돌려줌.
+func (b *builder) follow(at defs.Object, last string, f follow) (defs.Object, string, error) {
+	none := defs.Object{}
+	link, target, err := b.target(at, f)
+	if err != nil {
+		return none, "", err
 	}
 	depth := f.Depth
 	if depth == 0 {
@@ -262,13 +325,12 @@ func (b *builder) follow(at defs.Object, last string, f follow) (defs.Object, st
 	if depth < 0 {
 		return none, "", bad("depth는 1부터임")
 	}
-	if depth > 1 && to != at.Name {
-		return none, "", bad("depth가 2 이상이면 양 끝이 같은 유형이어야 함: %s는 %s에서 %s로 감", f.Link, at.Name, to)
+	if depth > 1 && target.Name != at.Name {
+		return none, "", bad("depth가 2 이상이면 양 끝이 같은 유형이어야 함: %s는 %s에서 %s로 감", f.Link, at.Name, target.Name)
 	}
 	if err := b.step(depth); err != nil {
 		return none, "", err
 	}
-	target := b.set.Objects[to]
 	where, err := b.where(target, f.Where)
 	if err != nil {
 		return none, "", err
@@ -463,7 +525,7 @@ func (b *builder) timeCondition(column string, typ defs.ValueType, c string) (st
 	_, op, value := cond.Split(c)
 	from, to, err := cond.TimeRange(value, b.at.In(b.loc), b.loc)
 	if err != nil {
-		return "", bad("조건 %q: 시각을 읽지 못함. 2026-12-01, 2026-12-01T09:00, 2026-12-01T09:00:00+09:00, 7d, 4w처럼 적음", c)
+		return "", bad("조건 %q: 시각을 읽지 못함. 2026-12-01, 2026-12-01T09:00, 2026-12-01T09:00:00+09:00, 7d, 4w, now처럼 적음", c)
 	}
 	sqlType := "timestamptz"
 	if typ == "date" {

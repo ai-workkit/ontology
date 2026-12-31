@@ -177,8 +177,8 @@ func TestDomainLinksMatchDoc(t *testing.T) {
 			}
 		}
 	}
-	if seen != 29 || len(set.Links) != 29 {
-		t.Errorf("문서의 링크 %d개, 정의 %d개. 둘 다 29여야 함", seen, len(set.Links))
+	if seen != 31 || len(set.Links) != 31 {
+		t.Errorf("문서의 링크 %d개, 정의 %d개. 둘 다 31이어야 함", seen, len(set.Links))
 	}
 }
 
@@ -217,6 +217,7 @@ func TestDomainRejectsLinkWithoutEnd(t *testing.T) {
 			[]string{
 				"links/block_for.yaml#/ends/0/to/0: unknown_type",
 				"links/incident_from.yaml#/ends/0/from/0: unknown_type",
+				"links/proposal_evidence.yaml#/ends/0/to/3: unknown_type",
 			},
 		},
 		"ends 없음": {
