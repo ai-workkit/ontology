@@ -291,6 +291,166 @@
     "pass": true
   },
   {
+    "name": "접두사 0인 IPv6",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private", "reserved", "loopback", "link_local"]},
+    "params": {"cidr": "::/0"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "IPv4를 담은 IPv6 주소 하나",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private", "reserved", "loopback", "link_local"]},
+    "params": {"cidr": "::ffff:10.0.0.1/128"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "IPv4를 담은 IPv6는 IPv4 범위와 견주지 않음",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private"]},
+    "params": {"cidr": "::ffff:10.0.0.0/120"},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "사설 대역에 앞에서 맞닿음",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private"]},
+    "params": {"cidr": "172.0.0.0/12"},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "사설 대역에 뒤에서 맞닿음",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private"]},
+    "params": {"cidr": "172.32.0.0/12"},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "IPv6 사설 대역에 뒤에서 맞닿음",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private"]},
+    "params": {"cidr": "fe00::/9"},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "172.16.0.0/12의 끝 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private"]},
+    "params": {"cidr": "172.31.255.255/32"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "192.168.0.0/16의 끝 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private"]},
+    "params": {"cidr": "192.168.255.255/32"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "fc00::/7의 끝 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private"]},
+    "params": {"cidr": "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "127.0.0.0/8의 끝 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["loopback"]},
+    "params": {"cidr": "127.255.255.255/32"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "fe80::/10의 끝 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["link_local"]},
+    "params": {"cidr": "febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "0.0.0.0/8의 끝 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["reserved"]},
+    "params": {"cidr": "0.255.255.255/32"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "100.64.0.0/10의 끝 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["reserved"]},
+    "params": {"cidr": "100.127.255.255/32"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "192.0.0.0/24의 끝 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["reserved"]},
+    "params": {"cidr": "192.0.0.255/32"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "192.88.99.0/24의 끝 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["reserved"]},
+    "params": {"cidr": "192.88.99.255/32"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "198.18.0.0/15의 끝 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["reserved"]},
+    "params": {"cidr": "198.19.255.255/32"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "240.0.0.0/4의 끝 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["reserved"]},
+    "params": {"cidr": "255.255.255.255/32"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "4000::/2의 끝 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["reserved"]},
+    "params": {"cidr": "7fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "8000::/1의 첫 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["reserved"]},
+    "params": {"cidr": "8000::/128"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "2001::/23의 끝 주소",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["reserved"]},
+    "params": {"cidr": "2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff/128"},
+    "links": [],
+    "pass": false
+  },
+  {
     "name": "IPv4 최소 길이",
     "rule": "cidr_prefix_min",
     "args": {"param": "cidr", "v4": 24, "v6": 48},
@@ -319,6 +479,38 @@
     "rule": "cidr_prefix_min",
     "args": {"param": "cidr", "v4": 24, "v6": 48},
     "params": {"cidr": "2001:db8::/47"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "접두사 0인 IPv4",
+    "rule": "cidr_prefix_min",
+    "args": {"param": "cidr", "v4": 1, "v6": 1},
+    "params": {"cidr": "0.0.0.0/0"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "접두사 0인 IPv6",
+    "rule": "cidr_prefix_min",
+    "args": {"param": "cidr", "v4": 1, "v6": 1},
+    "params": {"cidr": "::/0"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "가장 긴 접두사",
+    "rule": "cidr_prefix_min",
+    "args": {"param": "cidr", "v4": 32, "v6": 128},
+    "params": {"cidr": "198.51.100.7/32"},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "IPv4를 담은 IPv6는 IPv6 값으로 봄",
+    "rule": "cidr_prefix_min",
+    "args": {"param": "cidr", "v4": 24, "v6": 121},
+    "params": {"cidr": "::ffff:198.51.100.0/120"},
     "links": [],
     "pass": false
   },
@@ -354,6 +546,96 @@
     "rule": "cidr_disjoint",
     "args": {"param": "cidr", "config": "config.never_block"},
     "params": {"cidr": "2001:db8:1::/48"},
+    "config": {"lists": {"never_block": ["203.0.113.0/24", "2001:db8::/32"]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "목록에 앞에서 맞닿음",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "203.0.112.0/24"},
+    "config": {"lists": {"never_block": ["203.0.113.0/24", "2001:db8::/32"]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "목록에 뒤에서 맞닿음",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "203.0.114.0/24"},
+    "config": {"lists": {"never_block": ["203.0.113.0/24", "2001:db8::/32"]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "같은 /24의 다른 절반",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "203.0.113.128/25"},
+    "config": {"lists": {"never_block": ["203.0.113.0/25"]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "IPv6 목록에 뒤에서 맞닿음",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "2001:db9::/32"},
+    "config": {"lists": {"never_block": ["203.0.113.0/24", "2001:db8::/32"]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "접두사 0인 IPv4",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "0.0.0.0/0"},
+    "config": {"lists": {"never_block": ["203.0.113.0/24", "2001:db8::/32"]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "접두사 0인 목록",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "198.51.100.7/32"},
+    "config": {"lists": {"never_block": ["0.0.0.0/0"]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "접두사 0인 IPv4 목록은 IPv6와 겹치지 않음",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "2001:db8::/48"},
+    "config": {"lists": {"never_block": ["0.0.0.0/0"]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "IPv4를 담은 IPv6는 IPv4 목록과 겹치지 않음",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "::ffff:203.0.113.0/120"},
+    "config": {"lists": {"never_block": ["203.0.113.0/24", "2001:db8::/32"]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "IPv4를 담은 IPv6끼리 겹침",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "::ffff:203.0.113.9/128"},
+    "config": {"lists": {"never_block": ["::ffff:203.0.113.0/120"]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "표기가 다른 같은 IPv6",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "2001:0DB8:0:0::/48"},
     "config": {"lists": {"never_block": ["203.0.113.0/24", "2001:db8::/32"]}},
     "links": [],
     "pass": false
@@ -400,6 +682,15 @@
     "args": {"param": "container", "config": "config.issue_containers"},
     "params": {"container": "example-org/a"},
     "config": {"lists": {"issue_containers": []}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "뒤에 공백이 붙음",
+    "rule": "in_config",
+    "args": {"param": "container", "config": "config.issue_containers"},
+    "params": {"container": "example-org/a "},
+    "config": {"lists": {"issue_containers": ["example-org/a"]}},
     "links": [],
     "pass": false
   },
@@ -513,6 +804,96 @@
     "params": {},
     "now": "2026-12-31T12:00:00Z",
     "config": {"windows": {"deploy_freeze": []}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "시차로 적은 시작 1초 전",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2026-12-30T23:59:59Z",
+    "config": {"windows": {"deploy_freeze": [{"start": "2026-12-31T09:00:00+09:00", "end": "2026-12-31T21:00:00+09:00"}]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "시차로 적은 시작 시각",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2026-12-31T00:00:00Z",
+    "config": {"windows": {"deploy_freeze": [{"start": "2026-12-31T09:00:00+09:00", "end": "2026-12-31T21:00:00+09:00"}]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "시차로 적은 끝 시각",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2026-12-31T12:00:00Z",
+    "config": {"windows": {"deploy_freeze": [{"start": "2026-12-31T09:00:00+09:00", "end": "2026-12-31T21:00:00+09:00"}]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "서머타임이 시작되는 시간대의 끝나기 1초 전",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2027-03-14T07:29:59Z",
+    "config": {"windows": {"deploy_freeze": [{"start": "2027-03-14T01:00:00-05:00", "end": "2027-03-14T03:30:00-04:00"}]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "서머타임이 시작되는 시간대의 끝 시각",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2027-03-14T07:30:00Z",
+    "config": {"windows": {"deploy_freeze": [{"start": "2027-03-14T01:00:00-05:00", "end": "2027-03-14T03:30:00-04:00"}]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "적힌 시각만 견주면 시간대 안",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2027-03-14T02:45:00-05:00",
+    "config": {"windows": {"deploy_freeze": [{"start": "2027-03-14T01:00:00-05:00", "end": "2027-03-14T03:30:00-04:00"}]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "서머타임이 끝나 시작과 끝의 적힌 시각이 같은 시간대",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2026-11-01T06:00:00Z",
+    "config": {"windows": {"deploy_freeze": [{"start": "2026-11-01T01:30:00-04:00", "end": "2026-11-01T01:30:00-05:00"}]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "맞닿은 두 시간대의 경계",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2026-12-31T06:00:00Z",
+    "config": {"windows": {"deploy_freeze": [{"start": "2026-12-31T00:00:00Z", "end": "2026-12-31T06:00:00Z"}, {"start": "2026-12-31T06:00:00Z", "end": "2026-12-31T12:00:00Z"}]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "두 시간대 사이",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2026-12-31T06:00:00Z",
+    "config": {"windows": {"deploy_freeze": [{"start": "2026-12-31T00:00:00Z", "end": "2026-12-31T06:00:00Z"}, {"start": "2026-12-31T07:00:00Z", "end": "2026-12-31T12:00:00Z"}]}},
     "links": [],
     "pass": true
   },

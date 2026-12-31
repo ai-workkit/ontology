@@ -230,6 +230,8 @@ func TestConfig(t *testing.T) {
 		"겹친 값":      `{"api_version": "action_config.v1", "lists": {"a": ["x", "x"]}}`,
 		"끝이 앞선 시간대": `{"api_version": "action_config.v1", "windows": {"a": [{"start": "2026-12-02T00:00:00Z", "end": "2026-12-01T00:00:00Z"}]}}`,
 		"끝이 없는 시간대": `{"api_version": "action_config.v1", "windows": {"a": [{"start": "2026-12-02T00:00:00Z"}]}}`,
+		"시작에 초 아래":  `{"api_version": "action_config.v1", "windows": {"a": [{"start": "2026-12-01T00:00:00.5Z", "end": "2026-12-02T00:00:00Z"}]}}`,
+		"끝에 초 아래":   `{"api_version": "action_config.v1", "windows": {"a": [{"start": "2026-12-01T00:00:00Z", "end": "2026-12-02T00:00:00.000000001Z"}]}}`,
 	} {
 		if _, err := ReadConfig(strings.NewReader(content)); err == nil {
 			t.Errorf("%s: 오류가 없음", name)

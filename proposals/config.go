@@ -52,6 +52,10 @@ func ReadConfig(r io.Reader) (rules.Config, error) {
 			if !w.Start.Before(w.End) {
 				return rules.Config{}, fmt.Errorf("액션 설정의 windows.%s에 끝이 시작보다 늦지 않은 시간대가 있음", name)
 			}
+			// bot-guard는 초 단위로 판정하므로 초 아래를 받으면 두 판정이 갈림.
+			if w.Start.Nanosecond() != 0 || w.End.Nanosecond() != 0 {
+				return rules.Config{}, fmt.Errorf("액션 설정의 windows.%s에 초 아래가 있는 시각이 있음. 초 단위로 적어야 함", name)
+			}
 			config.Windows[name] = append(config.Windows[name], rules.Window{Start: w.Start, End: w.End})
 		}
 	}
