@@ -53,7 +53,7 @@ action-log worker export     # export, backup, verify-export 가운데 하나를
 - 하루에 몇 번을 돌려도 그날의 덤프는 하나임. 예약과 사람의 실행이 겹치면 늦게 쓴 쪽이 `If-None-Match`로 실패하고, 다시 시도할 때 앞의 덤프를 확인만 함
 - 이미 있는 예약은 정의가 다를 때만 고침(`reconcile.md` 「예약」)
 
-시도가 끝날 때마다 지표 `ontology_action_log_runs_total{job, result}`를 셈
+시도가 끝날 때마다 지표 `ontology_action_log_runs_total{task, result}`를 셈. `task`는 일의 이름. 경보는 `alerts.md`
 
 | `result` | 뜻 |
 |---|---|
@@ -164,7 +164,7 @@ SELECT keep_policy(body, 'backup', 'FOR SELECT TO ontology_backup USING (true)')
 | `export`가 1 | DB나 덤프가 바뀜. 변조로 보고 조사. DB는 `action-log verify`, 덤프는 `verify-export` |
 | `dump_stale` | 내보내기가 실행되지 않음. 예약 작업을 확인 |
 
-- 종료 코드가 0이 아니거나 지표의 `broken`이 늘거나 `failed`만 늘고 `ok`가 없으면 티켓. `export`가 아예 실행되지 않은 날은 `verify-export`의 `dump_stale`로 드러나므로 둘을 다른 작업으로 예약함
+- 종료 코드가 0이 아니면 티켓. `worker`는 지표로 `OntologyActionLogBroken`(어긋남)과 `OntologyActionLogStopped`(하루 넘게 끝내지 못함)가 울림. `export`가 아예 실행되지 않은 날은 `verify-export`의 `dump_stale`로 드러나므로 둘을 다른 작업으로 예약함
 
 ## 저장소
 
@@ -179,7 +179,6 @@ SELECT keep_policy(body, 'backup', 'FOR SELECT TO ontology_backup USING (true)')
 | 13개월이 지난 본문 | #12가 `erase_action`으로 지우면 본문 백업에서도 지워져 5년 동안 남는 것은 연쇄뿐임. 본문까지 5년이 필요한지는 #2에서 정함 |
 | 덤프보다 앞 시점으로 복구한 DB | 연쇄가 덤프와 갈라져 `export`가 계속 1로 끝남. 갈라진 자리를 기록하고 다시 잇는 절차가 없음 |
 | 배포 | bot-deploy에 워커 셋과 역할 둘을 더해야 함 |
-| 경보 규칙 | `docs/alerts/`에 `ontology_action_log_runs_total`의 규칙과 사례를 더해야 함 |
 
 ## 확인
 

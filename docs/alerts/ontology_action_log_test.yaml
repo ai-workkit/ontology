@@ -1,0 +1,130 @@
+# 날마다 한 번 하는 일이라 5분마다 평가함. 나머지 경보는 ontology_test.yaml
+# 0시가 첫 실행. 작업마다 프로세스가 따로이고, 지표가 없는 작업은 그것만으로 울리므로 사례마다 셋을 모두 넣음
+rule_files: [ontology.yaml]
+evaluation_interval: 5m
+
+tests:
+  - name: "셋 모두 날마다 끝남. 본문 백업은 둘째 날에 90분 동안 네 번 실패하고 성공함"
+    interval: 5m
+    input_series:
+      - {series: 'ontology_action_log_runs_total{task="export",result="ok"}', values: '0 1x287 2x287 3x287'}
+      - {series: 'ontology_action_log_runs_total{task="export",result="failed"}', values: '0x864'}
+      - {series: 'ontology_action_log_runs_total{task="backup",result="ok"}', values: '0 1x305 2x269 3x287'}
+      - {series: 'ontology_action_log_runs_total{task="backup",result="failed"}', values: '0x288 1 2 3x5 4x568'}
+      - {series: 'ontology_action_log_runs_total{task="verify-export",result="ok"}', values: '0 1x287 2x287 3x287'}
+      - {series: 'ontology_action_log_runs_total{task="verify-export",result="broken"}', values: '0x864'}
+    promql_expr_test:
+      # 울리지 않은 까닭이 시계열이 없어서가 아님
+      - {expr: 'count(ontology:action_log_runs:increase25h)', eval_time: 2d, exp_samples: [{labels: '{}', value: 6}]}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: OntologyActionLogStopped, exp_alerts: []}
+      - {eval_time: 25h30m, alertname: OntologyActionLogStopped, exp_alerts: []}
+      - {eval_time: 26h30m, alertname: OntologyActionLogStopped, exp_alerts: []}
+      - {eval_time: 60h, alertname: OntologyActionLogStopped, exp_alerts: []}
+      - {eval_time: 30h, alertname: OntologyActionLogBroken, exp_alerts: []}
+      - {eval_time: 60h, alertname: OntologyActionLogBroken, exp_alerts: []}
+
+  - name: "검사가 둘째 날에 어긋남을 찾고 셋째 날에는 없음. 어긋남은 끝난 것이라 멈춘 것으로 보지 않음"
+    interval: 5m
+    input_series:
+      - {series: 'ontology_action_log_runs_total{task="export",result="ok"}', values: '0 1x287 2x287 3x287'}
+      - {series: 'ontology_action_log_runs_total{task="backup",result="ok"}', values: '0 1x287 2x287 3x287'}
+      - {series: 'ontology_action_log_runs_total{task="verify-export",result="ok"}', values: '0 1x575 2x287'}
+      - {series: 'ontology_action_log_runs_total{task="verify-export",result="broken"}', values: '0x288 1x575'}
+    alert_rule_test:
+      - {eval_time: 24h, alertname: OntologyActionLogBroken, exp_alerts: []}
+      - eval_time: 24h10m
+        alertname: OntologyActionLogBroken
+        exp_alerts: &broken
+          - exp_labels: {severity: ticket, task: verify-export}
+            exp_annotations: {summary: "액션 기록 verify-export: 연쇄나 덤프에 어긋남이 있음. 변조일 수 있음. 목록은 워커의 표준 출력에 있음"}
+      # 다음 날의 결과가 나올 때까지 꺼지지 않음
+      - {eval_time: 48h30m, alertname: OntologyActionLogBroken, exp_alerts: *broken}
+      - {eval_time: 49h30m, alertname: OntologyActionLogBroken, exp_alerts: []}
+      - {eval_time: 48h, alertname: OntologyActionLogStopped, exp_alerts: []}
+
+  - name: "프로세스가 뜨자마자 어긋남을 찾아 첫 값이 1"
+    interval: 5m
+    input_series:
+      - {series: 'ontology_action_log_runs_total{task="export",result="broken",instance="a"}', values: '0x24 stale'}
+      - {series: 'ontology_action_log_runs_total{task="export",result="broken",instance="b"}', values: '_x25 1x400'}
+    alert_rule_test:
+      - {eval_time: 2h, alertname: OntologyActionLogBroken, exp_alerts: []}
+      - eval_time: 2h10m
+        alertname: OntologyActionLogBroken
+        exp_alerts:
+          - exp_labels: {severity: ticket, task: export}
+            exp_annotations: {summary: "액션 기록 export: 연쇄나 덤프에 어긋남이 있음. 변조일 수 있음. 목록은 워커의 표준 출력에 있음"}
+      - {eval_time: 28h, alertname: OntologyActionLogBroken, exp_alerts: []}
+
+  - name: "내보내기가 둘째 날부터 15분마다 실패함. 본문 백업은 실패도 없이 실행되지 않음"
+    interval: 5m
+    input_series:
+      - {series: 'ontology_action_log_runs_total{task="export",result="ok"}', values: '0 1x575'}
+      - {series: 'ontology_action_log_runs_total{task="export",result="failed"}', values: '0x288 1+0.3333333x240 81x46'}
+      - {series: 'ontology_action_log_runs_total{task="backup",result="ok"}', values: '0 1x575'}
+      - {series: 'ontology_action_log_runs_total{task="backup",result="failed"}', values: '0x576'}
+      - {series: 'ontology_action_log_runs_total{task="verify-export",result="ok"}', values: '0 1x287 2x287'}
+    alert_rule_test:
+      - {eval_time: 25h55m, alertname: OntologyActionLogStopped, exp_alerts: []}
+      - eval_time: 26h10m
+        alertname: OntologyActionLogStopped
+        exp_alerts: &late
+          - exp_labels: {severity: ticket, task: backup}
+            exp_annotations: {summary: "액션 기록 backup: 제때 끝나지 않음. 계속 실패하거나 실행되지 않는 상태"}
+          - exp_labels: {severity: ticket, task: export}
+            exp_annotations: {summary: "액션 기록 export: 제때 끝나지 않음. 계속 실패하거나 실행되지 않는 상태"}
+      # 20시간 뒤에 다시 시도하기를 그쳐도 꺼지지 않음
+      - {eval_time: 47h, alertname: OntologyActionLogStopped, exp_alerts: *late}
+
+  - name: "처음 띄운 내보내기가 계속 실패함. 나머지 둘은 첫 예약을 기다림"
+    interval: 5m
+    input_series:
+      - {series: 'ontology_action_log_runs_total{task="export",result="ok"}', values: '0x400'}
+      - {series: 'ontology_action_log_runs_total{task="export",result="failed"}', values: '5+0.3333333x240 85x160'}
+      - {series: 'ontology_action_log_runs_total{task="backup",result="ok"}', values: '0x400'}
+      - {series: 'ontology_action_log_runs_total{task="backup",result="failed"}', values: '0x400'}
+      - {series: 'ontology_action_log_runs_total{task="verify-export",result="ok"}', values: '0x250 1x150'}
+    alert_rule_test:
+      - {eval_time: 55m, alertname: OntologyActionLogStopped, exp_alerts: []}
+      - eval_time: 1h5m
+        alertname: OntologyActionLogStopped
+        exp_alerts: &export
+          - exp_labels: {severity: ticket, task: export}
+            exp_annotations: {summary: "액션 기록 export: 제때 끝나지 않음. 계속 실패하거나 실행되지 않는 상태"}
+      - {eval_time: 25h55m, alertname: OntologyActionLogStopped, exp_alerts: *export}
+      # 하루가 지나도 첫 실행이 없으면 예약이 없는 것
+      - {eval_time: 26h10m, alertname: OntologyActionLogStopped, exp_alerts: *late}
+
+  - name: "날마다 프로세스를 바꿔 띄우고, 뜨자마자 끝내 첫 값이 1"
+    interval: 5m
+    input_series:
+      - {series: 'ontology_action_log_runs_total{task="export",result="ok",instance="a"}', values: '1x200 stale'}
+      - {series: 'ontology_action_log_runs_total{task="export",result="ok",instance="b"}', values: '_x288 1x400'}
+      - {series: 'ontology_action_log_runs_total{task="backup",result="ok"}', values: '0 1x287 2x400'}
+      - {series: 'ontology_action_log_runs_total{task="verify-export",result="ok"}', values: '0 1x287 2x400'}
+    alert_rule_test:
+      # 프로세스가 없던 일곱 시간
+      - {eval_time: 17h30m, alertname: OntologyActionLogStopped, exp_alerts: []}
+      - eval_time: 18h
+        alertname: OntologyActionLogStopped
+        exp_alerts:
+          - exp_labels: {severity: ticket, task: export}
+            exp_annotations: {summary: "액션 기록 export: 프로세스가 지표를 내지 않음. 이 작업이 실행되지 않는 상태"}
+      - {eval_time: 24h10m, alertname: OntologyActionLogStopped, exp_alerts: []}
+      - {eval_time: 48h, alertname: OntologyActionLogStopped, exp_alerts: []}
+
+  - name: "프로세스가 하나도 없음"
+    interval: 5m
+    input_series: []
+    alert_rule_test:
+      - {eval_time: 55m, alertname: OntologyActionLogStopped, exp_alerts: []}
+      - eval_time: 1h5m
+        alertname: OntologyActionLogStopped
+        exp_alerts:
+          - exp_labels: {severity: ticket, task: backup}
+            exp_annotations: {summary: "액션 기록 backup: 프로세스가 지표를 내지 않음. 이 작업이 실행되지 않는 상태"}
+          - exp_labels: {severity: ticket, task: export}
+            exp_annotations: {summary: "액션 기록 export: 프로세스가 지표를 내지 않음. 이 작업이 실행되지 않는 상태"}
+          - exp_labels: {severity: ticket, task: verify-export}
+            exp_annotations: {summary: "액션 기록 verify-export: 프로세스가 지표를 내지 않음. 이 작업이 실행되지 않는 상태"}

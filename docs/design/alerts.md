@@ -15,6 +15,7 @@ API와 수집기가 내는 지표, 그 지표로 울리는 경보. 요구는 `ar
 | `ontology_access_stale_repos` | 게이지 | 없음 | `collector`(GitHub 수집기가 있을 때) |
 | `ontology_reconcile_drift_total` | 카운터 | `source`, `type` | `collector reconcile` |
 | `ontology_reconcile_runs_total` | 카운터 | `source`, `type`, `result`(`ok`, `failed`) | `collector reconcile` |
+| `ontology_action_log_runs_total` | 카운터 | `task`(`export`, `backup`, `verify-export`), `result`(`ok`, `broken`, `failed`) | `action-log worker` |
 
 - 오류 예산은 `ontology_api_requests_total`로 봄. `failed`는 5xx와 10초 초과. 네 시계열이 0에서 시작함. 분포의 시계열은 그 상태가 처음 나올 때 생겨, 첫 1분의 실패가 `rate`에 잡히지 않음(리허설에서 실패 20건이 4건으로 세어짐)
 - `route`는 등록한 경로의 모양(`GET /v1/queries/{name}`)이라 값이 늘지 않음. `/healthz`, `/readyz`, 없는 경로는 세지 않음
@@ -24,12 +25,14 @@ API와 수집기가 내는 지표, 그 지표로 울리는 경보. 요구는 `ar
 - 반영 지연은 관문이 이벤트를 받은 때(`inbox.received_at`)부터 객체를 쓴 때까지. 쓰지 못한 시도도 `retry`로 세어 계속 실패하는 객체가 드러남. DB가 값을 거부해 건너뛴 객체는 세지 않음
 - `ontology_inbox_backlog`는 커서 뒤의 이벤트 수. 커서는 가장 느린 수집기를 따르므로 이 수만으로 어느 수집기가 밀렸는지 알 수 없음
 - 두 게이지는 지표를 보낼 때마다 DB에서 셈. 수집이나 예약이 멈춰도 늘어남
+- `ontology_action_log_runs_total`은 끝난 시도의 수. 값의 뜻은 `worm-export.md` 「매일 실행」
 - 객체의 ID, 제목, 사람은 속성에 넣지 않음
+- `job`과 `instance`는 속성의 이름으로 쓰지 않음. Prometheus가 `service.name`과 `service.instance.id`로 덮어씀
 
 ## 보내는 곳
 
 - `OTEL_EXPORTER_OTLP_ENDPOINT`로 1분마다, 멈출 때 한 번 더 보냄. 비면 경고 로그를 남기고 보내지 않음. 나머지 `OTEL_*`는 `reconcile.md` 「설정」과 같음
-- `service.name`은 `ontology-api`, `ontology-collector`, `ontology-reconcile`
+- `service.name`은 `ontology-<프로세스>`. `collector reconcile`은 `ontology-reconcile`이고, `action-log worker`는 맡은 작업과 상관없이 `ontology-action-log`
 - Prometheus에서의 이름은 표와 같음. `le`는 받는 길에 따라 `900`이나 `900.0`이라 규칙이 둘 다 받음
 
 ## 경보
@@ -44,11 +47,15 @@ API와 수집기가 내는 지표, 그 지표로 울리는 경보. 요구는 `ar
 | `OntologyAccessListStale` | 티켓 | 접근 목록을 1시간 넘게 맞추지 못한 저장소가 있음 |
 | `OntologyReconcileDriftHigh` | 티켓 | 하루 drift가 20 이상이고 앞 7일 중앙값의 5배를 넘음 |
 | `OntologyReconcileStopped` | 티켓 | 주기의 세 배 동안 끝난 재대조가 없음, 또는 재대조의 지표가 없음 |
+| `OntologyActionLogBroken` | 티켓 | 25시간 안에 `broken`이 있음 |
+| `OntologyActionLogStopped` | 티켓 | 작업마다 25시간 동안 `ok`도 `broken`도 없음(처음 띄운 하루 동안은 `failed`가 있을 때만), 또는 그 작업의 지표가 없음. 1시간 이어짐 |
 
 - 14.4배는 이틀, 6배는 닷새에 한 달 예산을 다 쓰는 속도. 짧은 창은 회복한 뒤에 경보를 빨리 끔
 - 「5건 초과」와 「20 이상」은 요청이나 객체가 적을 때 한두 개로 울리지 않게 하는 값. 운영에서 잰 값이 아니라 다시 정할 수 있음
 - 이벤트가 없으면 반영 지연이 없으므로 멈춘 수집기는 읽은 횟수로 봄. 출처 장애로 재시도가 차서 읽지 않는 동안은 시도가 세어져 울리지 않음
 - `IpBlock`은 실행 기록과 같은 트랜잭션에서 써 반영 지연이 없음. 게이트웨이와의 대조가 멈춘 것은 `OntologyReconcileStopped`가 봄
+- 액션 기록의 작업은 하루에 한 번 끝나 25시간을 봄. 예약보다 두 시간 넘게 늦으면 울리고, 그 안에 다시 시도해 성공하면 울리지 않음
+- 액션 기록의 프로세스 셋 가운데 하나라도 띄우지 않으면 `OntologyActionLogStopped`가 계속 울림
 - drift는 9일치 자료가 있어야 견줌. Prometheus의 보관 기간이 그보다 길어야 함
 
 - 호출 경보마다 런북이 `docs/runbooks/`에 있음
@@ -72,6 +79,7 @@ tools/alerts.sh   # promtool이 없으면 Docker로 돌림
 | 경보마다 두 사례 | 사례를 지움 | `TestEveryAlertHasBothCases` |
 | 호출 경보마다 런북 | 표의 줄이나 절을 지움 | `TestEveryPageHasRunbook` |
 | 규칙의 지표 이름 | 이름을 바꿈 | `TestMetricsExist` |
+| 덮어쓰이는 속성 | 속성을 `job`으로 바꿈 | `TestLabelsAreNotReserved` |
 
 ## 한계
 
@@ -80,6 +88,7 @@ tools/alerts.sh   # promtool이 없으면 Docker로 돌림
 - 접근 목록과 달리 방의 구성원 목록(`경보 channels:`)은 로그로만 알림
 - 반영 지연의 분포도 시계열이 처음 생길 때의 값은 잡히지 않음. 계속 실패하는 객체는 다음 시도에서 잡히지만, 처음 온 이벤트 하나가 늦게 써지고 끝나면 울리지 않음
 - GitHub의 속도 제한을 기다리는 동안은 시도가 없어 `OntologySyncLate`가 늦게 울림
+- 액션 기록의 워커가 지금까지 `ok`를 한 번만 센 뒤 같은 호스트 이름으로 다시 떠 1분 안에 또 끝내면, 값이 1에서 1이라 새 `ok`가 보이지 않음. 다음 `ok`까지 `OntologyActionLogStopped`가 잘못 울릴 수 있음
 - `BotRun`은 inbox를 거치지 않아 반영 지연을 재지 않음
 
 ## 남은 것
