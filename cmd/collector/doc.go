@@ -35,7 +35,7 @@ func runDoc(ctx context.Context, args []string, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "문서 동기화 실패:", err)
 		return 3
 	}
-	_, _ = fmt.Fprintf(stderr, "doc: 바뀜 %d, 그대로 %d, 지움 %d\n", report.Changed, report.Same, report.Deleted)
+	_, _ = fmt.Fprintf(stderr, "doc: 바뀜 %d, 그대로 %d, 지움 %d, 언급 %d\n", report.Changed, report.Same, report.Deleted, report.Mentions)
 	return 0
 }
 
@@ -47,6 +47,15 @@ func syncDoc(ctx context.Context, allowDrop bool) (doc.Report, error) {
 	repo, err := doc.NewRepo(os.Getenv("DOC_REPO"), os.Getenv("DOC_MARKINGS"))
 	if err != nil {
 		return doc.Report{}, fmt.Errorf("DOC_REPO나 DOC_MARKINGS: %w", err)
+	}
+	var body func(string) ([]byte, error)
+	if dir := os.Getenv("DOC_ROOT"); dir != "" {
+		root, err := os.OpenRoot(dir) // 파일의 경로가 폴더 밖을 가리켜도 읽지 않음
+		if err != nil {
+			return doc.Report{}, fmt.Errorf("DOC_ROOT: %w", err)
+		}
+		defer func() { _ = root.Close() }()
+		body = root.ReadFile
 	}
 	pool, err := open(ctx, "ONTOLOGY_DATABASE_URL")
 	if err != nil {
@@ -60,5 +69,5 @@ func syncDoc(ctx context.Context, allowDrop bool) (doc.Report, error) {
 		}
 		defer func() { err = errors.Join(err, f.Close()) }()
 		return doc.Decode(f)
-	}, allowDrop)
+	}, body, allowDrop)
 }

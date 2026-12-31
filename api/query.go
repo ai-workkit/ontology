@@ -107,6 +107,7 @@ type object struct {
 	ObservedAt time.Time      `json:"observed_at"`
 	Stale      *bool          `json:"stale"`
 	Properties jsontext.Value `json:"properties"`
+	Evidence   jsontext.Value `json:"evidence,omitzero"` // rank가 있는 갈래에만 있음
 }
 
 type objects struct {
@@ -213,7 +214,7 @@ func (p plan) readObjects(rows pgx.Rows, typ string) (objects, error) {
 			out.Next = next
 			break
 		}
-		out.Objects = append(out.Objects, object{"", typ, *id, observed.UTC(), stale, jsontext.Value(*properties)})
+		out.Objects = append(out.Objects, object{"", typ, *id, observed.UTC(), stale, jsontext.Value(*properties), nil})
 		last.Key, last.ID = key, *id
 	}
 	rows.Close()
@@ -226,10 +227,10 @@ func (p plan) readBranches(rows pgx.Rows, branches []answered) (objects, error) 
 	for rows.Next() {
 		var total int
 		var n *int
-		var id, properties *string
+		var id, properties, evidence *string
 		var observed *time.Time
 		var stale *bool
-		if err := rows.Scan(&total, &n, &id, &observed, &stale, &properties); err != nil {
+		if err := rows.Scan(&total, &n, &id, &observed, &stale, &properties, &evidence); err != nil {
 			return objects{}, err
 		}
 		if total > p.max {
@@ -239,7 +240,11 @@ func (p plan) readBranches(rows pgx.Rows, branches []answered) (objects, error) 
 			break
 		}
 		from := branches[*n]
-		out.Objects = append(out.Objects, object{from.name, from.typ, *id, observed.UTC(), stale, jsontext.Value(*properties)})
+		o := object{from.name, from.typ, *id, observed.UTC(), stale, jsontext.Value(*properties), nil}
+		if evidence != nil {
+			o.Evidence = jsontext.Value(*evidence)
+		}
+		out.Objects = append(out.Objects, o)
 	}
 	rows.Close()
 	return out, rows.Err()

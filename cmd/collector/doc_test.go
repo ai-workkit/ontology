@@ -18,12 +18,14 @@ func TestRunDoc_RejectsBadSetup(t *testing.T) {
 		"저장소 없음":   {[]string{"doc"}, "docs.json", "", "public", unreachable, "DOC_REPO", 3},
 		"표지 없음":    {[]string{"doc"}, "docs.json", "acme/wiki", "", unreachable, "DOC_MARKINGS", 3},
 		"주소 없음":    {[]string{"doc"}, "docs.json", "acme/wiki", "public", "", "ONTOLOGY_DATABASE_URL가 비어 있음", 3},
+		"없는 본문 폴더": {[]string{"doc"}, "docs.json", "acme/wiki", "public", unreachable, "DOC_ROOT", 3},
 		"닿지 않는 DB": {[]string{"doc", "-allow-drop"}, "docs.json", "acme/wiki", "public", unreachable, "ONTOLOGY_DATABASE_URL", 3},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("DOC_EXPORT_FILE", c.file)
 			t.Setenv("DOC_REPO", c.repo)
 			t.Setenv("DOC_MARKINGS", c.markings)
+			t.Setenv("DOC_ROOT", map[string]string{"없는 본문 폴더": "testdata/nothing"}[name])
 			t.Setenv("ONTOLOGY_DATABASE_URL", c.objects)
 			var stderr strings.Builder
 			if code := run(t.Context(), c.args, &stderr); code != c.code || !strings.Contains(stderr.String(), c.want) {

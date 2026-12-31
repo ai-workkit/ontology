@@ -127,6 +127,18 @@ func (s *Store) Delete(ctx context.Context, source string, ref Ref, observed tim
 	})
 }
 
+// WriteLinks는 객체를 쓰지 않는 수집기가 anchor의 링크 한 종류를 set과 같게 맞춤.
+// 읽은 순서를 견줄 자기 객체가 없어, 겹쳐 실행되지 않게 부르는 쪽이 잠가야 함.
+func (s *Store) WriteLinks(ctx context.Context, source, anchor string, version, observed time.Time, set LinkSet) (Result, error) {
+	return s.write(ctx, source, func(tx pgx.Tx) (Result, error) {
+		changed, err := writeLinks(ctx, tx, anchor, version.UTC().Format(versionFormat), observed, set)
+		if err != nil || !changed {
+			return Same, err
+		}
+		return Changed, nil
+	})
+}
+
 type statement struct {
 	sql  string
 	args []any

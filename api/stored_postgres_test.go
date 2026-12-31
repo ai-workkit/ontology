@@ -43,6 +43,7 @@ func TestStoredQueriesPostgres(t *testing.T) {
 		"봇의_범위":     testStoredScope,
 	}
 	maps.Copy(tests, impactTests)
+	maps.Copy(tests, suggestTests)
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			e := storedEnv{env: env{t, api, admin, authz.NewDecider(api, roles)}, key: key, queries: storedDefinitions(t)}

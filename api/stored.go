@@ -61,7 +61,7 @@ func (s Stored) plan(q defs.Query, given map[string]string) (plan, error) {
 func branches(from []defs.QueryBranch) []branch {
 	var out []branch
 	for _, b := range from {
-		to := branch{name: b.Name, properties: b.Properties}
+		to := branch{name: b.Name, properties: b.Properties, rank: b.Rank}
 		for _, v := range b.Via {
 			f := steps([]defs.QueryStep{v.QueryStep})[0]
 			f.before = v.BeforeStart

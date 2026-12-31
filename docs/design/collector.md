@@ -82,7 +82,7 @@
 - 한 번 실행하는 재대조 명령의 이름은 `reconcile-<수집기>`. 예: `collect-issue.md`의 `reconcile-issue`
 - 주기마다 실행하는 재대조는 `cmd/collector/reconcile.go`의 `reconcileJobs`에 더함. 규칙은 `reconcile.md`
 - 여러 객체를 함께 커밋하려면 `NewStore`에 트랜잭션을 줌
-- 객체를 쓰지 않고 링크만 쓰는 수집기(`doc_extract`)는 이 골격으로 쓰지 못함. 순서를 비교할 자기 객체가 없음
+- 객체를 쓰지 않고 링크만 쓰는 수집기(`doc_extract`)는 `Store.WriteLinks`를 부름. 순서를 비교할 자기 객체가 없어 부르는 쪽이 겹친 실행을 잠금으로 막음
 
 ## 예약 `sync-access`
 
