@@ -69,12 +69,25 @@ type Request struct {
 	Limit int
 }
 
+func (r Request) check() error {
+	if r.Text == "" || r.Limit < 1 {
+		return errors.New("찾을 말과 1 이상의 수가 필요함")
+	}
+	for _, name := range r.Kinds {
+		if !Searchable(name) {
+			return fmt.Errorf("찾을 수 없는 유형 %q", name)
+		}
+	}
+	return nil
+}
+
 type Result struct{ Kind, ID, Title string }
 
 // Page는 주체가 볼 수 있는 결과. More는 볼 수 있는 결과가 더 있다는 뜻이고, 볼 수 없는 것은 어디에도 드러나지 않음.
 type Page struct {
 	Results []Result
 	More    bool
+	Exact   bool // 검색 엔진을 쓰지 못해 정확 일치로 찾음
 }
 
 const (
@@ -84,13 +97,8 @@ const (
 
 // Find는 주체가 볼 수 있는 객체를 찾음. tx와 s는 authz의 As가 준 것이어야 함. 제목은 색인이 아니라 DB의 값임.
 func Find(ctx context.Context, engine Engine, tx pgx.Tx, s authz.Subject, r Request) (Page, error) {
-	if r.Text == "" || r.Limit < 1 {
-		return Page{}, errors.New("찾을 말과 1 이상의 수가 필요함")
-	}
-	for _, name := range r.Kinds {
-		if _, ok := kinds[name]; !ok {
-			return Page{}, fmt.Errorf("찾을 수 없는 유형 %q", name)
-		}
+	if err := r.check(); err != nil {
+		return Page{}, err
 	}
 	var found []Result
 	seen := map[string]bool{} // 쪽 사이에 색인이 바뀌면 같은 후보가 또 옴
@@ -114,7 +122,11 @@ func Find(ctx context.Context, engine Engine, tx pgx.Tx, s authz.Subject, r Requ
 			break
 		}
 	}
-	return Page{found[:min(len(found), r.Limit)], len(found) > r.Limit}, nil
+	return page(found, r.Limit), nil
+}
+
+func page(found []Result, limit int) Page {
+	return Page{Results: found[:min(len(found), limit)], More: len(found) > limit}
 }
 
 // titles는 행 보안을 통과하고 지워지지 않은 객체의 제목.

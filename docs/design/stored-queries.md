@@ -64,7 +64,7 @@ timeout_seconds: 5
 
 | 필드 | 뜻 |
 |---|---|
-| `name` | `^[a-z][a-z0-9-]{0,63}$`. 파일 이름과 같음. bot-guard 프록시가 받는 이름과 같은 규칙 |
+| `name` | `^[a-z][a-z0-9-]{0,63}$`. 파일 이름과 같음. bot-guard 프록시가 받는 이름과 같은 규칙. `search`는 쓰지 못함(`search.md` 「질의 API」) |
 | `params` | 없으면 파라미터를 받지 않음. `default`가 없으면 필수. 이름은 `^[a-z][a-z0-9_]{0,31}$` |
 | `type`, `where`, `follow`, `order` | `query.md`의 같은 필드와 같은 뜻 |
 | `without` | 시작 유형의 객체에서 뺄 것. 아래 「이어진 것을 빼기」 |

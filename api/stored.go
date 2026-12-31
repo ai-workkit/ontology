@@ -30,6 +30,9 @@ type Stored struct {
 
 // NewStored는 정의마다 문장을 만들어 봄. 없는 유형이나 속성, 형식이 다른 파라미터, 단계 초과가 요청이 아니라 시작할 때 드러남.
 func NewStored(set defs.Set, queries map[string]defs.Query) (Stored, error) {
+	if _, taken := queries[SearchName]; taken {
+		return Stored{}, fmt.Errorf("queries/%s.yaml: 검색이 쓰는 이름", SearchName) // 이 이름을 허용한 봇에게 검색까지 열림
+	}
 	s := Stored{set, queries}
 	for _, name := range slices.Sorted(maps.Keys(queries)) {
 		p, err := s.plan(queries[name], queries[name].Sample())

@@ -44,11 +44,16 @@ func TestPostgres(t *testing.T) {
 		"찾기_늦은_색인":    testFindStale,
 		"찾기_수":        testFindCounts,
 		"찾기_거부":       testFindRejects,
+		"정확_일치":       testExact,
+		"정확_일치의_인덱스":  testExactIndexes,
+		"멈춘_엔진":       testEngineDown,
+		"느린_엔진":       testEngineSlow,
+		"끝난_요청":       testRequestOver,
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := env{t, admin, derive, api, &searchtest.Memory{}}
 			e.exec(`TRUNCATE obj_alert, obj_bot, obj_doc, obj_endpoint, obj_incident, obj_issue, obj_pull_request, obj_repo, obj_service, obj_team, obj_unit,
-				obj_person, link_member_of, repo_access, search_outbox`)
+				obj_person, link_member_of, link_issue_in, repo_access, search_outbox`)
 			test(e)
 		})
 	}
@@ -508,15 +513,20 @@ func (e env) people() {
 
 func (e env) find(person string, r search.Request) (page search.Page, err error) {
 	e.Helper()
+	e.as(person, func(tx pgx.Tx, s authz.Subject) { page, err = search.Find(e.Context(), e.engine, tx, s, r) })
+	return page, err
+}
+
+func (e env) as(person string, f func(pgx.Tx, authz.Subject)) {
+	e.Helper()
 	none := map[string][]string{}
 	config := authz.Config{Roles: none, Markings: none}
-	if failed := authz.NewDecider(e.api, config).As(e.Context(), person, func(tx pgx.Tx, s authz.Subject) error {
-		page, err = search.Find(e.Context(), e.engine, tx, s, r)
+	if err := authz.NewDecider(e.api, config).As(e.Context(), person, func(tx pgx.Tx, s authz.Subject) error {
+		f(tx, s)
 		return nil
-	}); failed != nil {
-		e.Fatal(failed)
+	}); err != nil {
+		e.Fatal(err)
 	}
-	return page, err
 }
 
 // finds는 결과의 ID와 제목이 want이고 더 있다고 하지 않는지 봄.
@@ -607,4 +617,216 @@ func testFindRejects(e env) {
 	if _, err := e.find("person:a", search.Request{Text: "a", Limit: 1}); !errors.Is(err, search.ErrUnavailable) {
 		e.Errorf("엔진 장애: %v", err)
 	}
+}
+
+// engine은 부른 횟수를 세고 정한 대로 답하는 엔진.
+type engine struct {
+	search.Engine
+	calls  int
+	search func(context.Context, search.Query) ([]search.Hit, error)
+}
+
+func (g *engine) Search(ctx context.Context, q search.Query) ([]search.Hit, error) {
+	g.calls++
+	return g.search(ctx, q)
+}
+
+func (e env) searcher(engine search.Engine, person string, r search.Request) (page search.Page, err error) {
+	e.Helper()
+	searcher := search.NewSearcher(engine, slog.New(slog.DiscardHandler))
+	e.as(person, func(tx pgx.Tx, s authz.Subject) { page, err = searcher.Find(e.Context(), tx, s, r) })
+	return page, err
+}
+
+func ids(page search.Page) string {
+	var ids []string
+	for _, r := range page.Results {
+		ids = append(ids, r.ID)
+	}
+	return strings.Join(ids, " ")
+}
+
+func testExact(e env) {
+	e.people()
+	e.engine.Down = errors.New("연결 거부")
+	const row = " (id, source_system, source_version, observed_at, markings, "
+	e.exec("INSERT INTO obj_issue" + row + `key, title, labels) VALUES
+		('issue:1', 't', '1', now(), '{}', 'PAY-7', 'Checkout 느림', '{payments}'), ('issue:2', 't', '1', now(), '{}', 'PAY-70', 'pay-7', '{}'),
+		('issue:3', 't', '1', now(), '{team:b}', 'pay-7', '숨은 이슈', '{}')`)
+	e.exec("INSERT INTO obj_repo" + row + "visibility, full_name) VALUES ('repo:open', 't', '1', now(), '{}', 'public', 'acme/open')")
+	e.exec("INSERT INTO repo_access VALUES ('repo:open', 'public', '{}', now())")
+	e.exec("INSERT INTO link_issue_in (from_id, to_id, source_version, observed_at) SELECT id, 'repo:open', '1', now() FROM obj_issue") // 저장소를 모르는 이슈는 아무도 못 봄
+	e.exec("INSERT INTO obj_team" + row + "slug, name) VALUES ('team:c', 't', '1', now(), '{}', 'payments', '결제팀')")
+	e.exec("INSERT INTO obj_service" + row + "name) VALUES ('service:1', 't', '1', now(), '{}', 'Payments')")
+	e.exec("INSERT INTO obj_endpoint" + row + "service, method, route) VALUES ('endpoint:1', 't', '1', now(), '{}', 'payments', 'GET', '/pay')")
+	e.put("doc:1", "PAY-7")
+	e.put("doc:2", "PAY-7", "team:b")
+	e.put("doc:3", "PAY-7")
+	e.exec("UPDATE obj_doc SET deleted_at = now() WHERE id = 'doc:3'")
+	// btree 인덱스라면 넣지 못함. 되풀이하는 글은 압축되어 한도에 걸리지 않으므로 해시를 이음
+	e.exec("INSERT INTO obj_doc" + row + "title) SELECT 'doc:4', 't', '1', now(), '{}', string_agg(md5(i::text), '') FROM generate_series(1, 300) i")
+	e.exec("INSERT INTO obj_doc" + row + "title) VALUES ('doc:5', 't', '1', now(), '{}', normalize('자소', NFD))")
+	for _, c := range []struct {
+		what, person string
+		request      search.Request
+		want         string
+		more         bool
+	}{
+		{"대소문자가 다른 제목과 키", "person:a", search.Request{Text: "pAy-7", Limit: 10}, "doc:1 issue:1 issue:2", false},
+		{"볼 수 있는 사람", "person:b", search.Request{Text: "pay-7", Limit: 10}, "doc:1 doc:2 issue:1 issue:2 issue:3", false},
+		{"유형", "person:a", search.Request{Text: "pay-7", Limit: 10, Kinds: []string{"Issue", "Doc", "Issue"}}, "doc:1 issue:1 issue:2", false},
+		{"유형 하나", "person:a", search.Request{Text: "pay-7", Limit: 10, Kinds: []string{"Issue"}}, "issue:1 issue:2", false},
+		{"딱 맞는 수", "person:a", search.Request{Text: "pay-7", Limit: 3}, "doc:1 issue:1 issue:2", false},
+		{"유형 안에서 끊긴 수", "person:a", search.Request{Text: "pay-7", Limit: 2}, "doc:1 issue:1", true},
+		{"유형 사이에서 끊긴 수", "person:a", search.Request{Text: "pay-7", Limit: 1}, "doc:1", true},
+		{"제목의 일부", "person:a", search.Request{Text: "Checkout", Limit: 10}, "", false},
+		{"슬러그와 이름. 라벨과 서비스는 아님", "person:a", search.Request{Text: "payments", Limit: 10}, "service:1 team:c", false},
+		{"ID", "person:a", search.Request{Text: "issue:1", Limit: 10}, "issue:1", false},
+		{"볼 수 없는 ID", "person:a", search.Request{Text: "issue:3", Limit: 10}, "", false},
+		{"지워진 ID", "person:a", search.Request{Text: "doc:3", Limit: 10}, "", false},
+		{"자모를 나눠 적은 제목", "person:a", search.Request{Text: "자소", Limit: 10}, "doc:5", false},
+	} {
+		page, err := e.searcher(e.engine, c.person, c.request)
+		if got := ids(page); err != nil || got != c.want || page.More != c.more || !page.Exact {
+			e.Errorf("%s: %q, 더 있음 %t, 정확 일치 %t, %v. 기대값 %q, %t", c.what, got, page.More, page.Exact, err, c.want, c.more)
+		}
+	}
+	for name, r := range map[string]search.Request{"빈 말": {Limit: 1}, "0개": {Text: "a"}, "색인하지 않는 유형": {Text: "a", Limit: 1, Kinds: []string{"Person"}}} {
+		if page, err := e.searcher(e.engine, "person:a", r); err == nil {
+			e.Errorf("%s: %v", name, page)
+		}
+	}
+}
+
+// 행 보안 아래에서도 조건마다 인덱스를 탐. 하나라도 못 타면 표 전체를 읽음.
+func testExactIndexes(e env) {
+	e.people()
+	e.as("person:a", func(tx pgx.Tx, _ authz.Subject) {
+		// 표가 작아 계획이 순차 읽기를 고르지 않게 함. 인덱스를 못 타는 조건이면 꺼도 순차 읽기가 남음
+		if _, err := tx.Exec(e.Context(), "SET LOCAL enable_seqscan = off; SET LOCAL enable_indexscan = off"); err != nil {
+			e.Fatal(err)
+		}
+		for name, columns := range search.Indexed() {
+			sql, same := search.Equal(name)
+			rows, err := tx.Query(e.Context(), "EXPLAIN (COSTS OFF) "+sql, "a", 1)
+			if err != nil {
+				e.Fatal(err)
+			}
+			lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				e.Fatal(err)
+			}
+			plan := strings.Join(lines, "\n")
+			if strings.Contains(plan, "Seq Scan on "+columns.Table) || !strings.Contains(plan, "Index Cond: (id = ") {
+				e.Errorf("%s의 계획\n%s", name, plan)
+			}
+			for _, column := range same {
+				if !strings.Contains(plan, "Index Cond: ("+column+" = ") {
+					e.Errorf("%s.%s에 인덱스를 타지 않음\n%s", name, column, plan)
+				}
+			}
+		}
+	})
+}
+
+func testEngineDown(e env) {
+	e.people()
+	e.put("doc:1", "결제")
+	e.put("doc:2", "결제 문서")
+	e.index(4) // 팀 둘과 문서 둘
+	down := errors.New("연결 거부")
+	g := &engine{search: func(ctx context.Context, q search.Query) ([]search.Hit, error) {
+		if down != nil {
+			return nil, down
+		}
+		return e.engine.Search(ctx, q)
+	}}
+	var log strings.Builder
+	searcher := search.NewSearcher(g, slog.New(slog.NewTextHandler(&log, nil)))
+	finds := func(what, want string, exact bool) {
+		e.Helper()
+		e.as("person:a", func(tx pgx.Tx, s authz.Subject) {
+			page, err := searcher.Find(e.Context(), tx, s, search.Request{Text: "결제", Limit: 10})
+			if got := ids(page); err != nil || got != want || page.Exact != exact {
+				e.Errorf("%s: %q, 정확 일치 %t, %v", what, got, page.Exact, err)
+			}
+		})
+	}
+	finds("멈춘 엔진", "doc:1", true)
+	if !strings.Contains(log.String(), "연결 거부") || strings.Contains(log.String(), "결제") {
+		e.Errorf("로그 %s", log.String())
+	}
+	down = nil
+	finds("바로 살아난 엔진", "doc:1 doc:2", false)
+}
+
+func testEngineSlow(e env) {
+	e.people()
+	e.put("doc:1", "결제")
+	hang := func(ctx context.Context, _ search.Query) ([]search.Hit, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	g := &engine{search: hang}
+	searcher := search.NewSearcher(g, slog.New(slog.DiscardHandler))
+	const patience, rest = 200 * time.Millisecond, time.Second
+	searcher.SetWaits(patience, rest)
+	finds := func(what string, exact bool, calls int) (took time.Duration) {
+		e.Helper()
+		e.as("person:a", func(tx pgx.Tx, s authz.Subject) {
+			g.calls = 0
+			start := time.Now()
+			page, err := searcher.Find(e.Context(), tx, s, search.Request{Text: "결제", Limit: 10})
+			took = time.Since(start)
+			if got := ids(page); err != nil || exact && got != "doc:1" || page.Exact != exact || g.calls != calls {
+				e.Errorf("%s: %q, 정확 일치 %t, 엔진을 %d번 부름, %v", what, got, page.Exact, g.calls, err)
+			}
+		})
+		return took
+	}
+	if took := finds("답하지 않는 엔진", true, 1); took < patience || took > patience+5*time.Second {
+		e.Errorf("엔진을 %v 기다림", took)
+	}
+	finds("쉬는 동안", true, 0)
+	time.Sleep(rest)
+	// 후보마다 새 쪽이라 상한이 쪽마다라면 열 번을 다 부름
+	g.search = func(ctx context.Context, q search.Query) ([]search.Hit, error) {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(patience * 2 / 5):
+		}
+		hits := make([]search.Hit, q.Limit)
+		for i := range hits {
+			hits[i] = search.Hit{Kind: "Doc", ID: fmt.Sprint("doc:none-", q.Offset+i)}
+		}
+		return hits, nil
+	}
+	finds("쪽마다 느린 엔진", true, 3)
+	time.Sleep(rest)
+	g.search = func(context.Context, search.Query) ([]search.Hit, error) { return nil, nil }
+	finds("쉰 뒤에 살아난 엔진", false, 1)
+}
+
+// 요청이 끝난 것은 엔진의 장애가 아님. 정확 일치로 넘어가지도, 다음 요청이 엔진을 건너뛰지도 않음.
+func testRequestOver(e env) {
+	e.people()
+	g := &engine{search: func(ctx context.Context, _ search.Query) ([]search.Hit, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	var log strings.Builder
+	searcher := search.NewSearcher(g, slog.New(slog.NewTextHandler(&log, nil)))
+	searcher.SetWaits(time.Minute, time.Minute)
+	e.as("person:a", func(tx pgx.Tx, s authz.Subject) {
+		ctx, cancel := context.WithTimeout(e.Context(), 50*time.Millisecond)
+		defer cancel()
+		if page, err := searcher.Find(ctx, tx, s, search.Request{Text: "a", Limit: 1}); !errors.Is(err, context.DeadlineExceeded) || page.Exact || log.Len() > 0 {
+			e.Errorf("끝난 요청: %+v, %v, 로그 %s", page, err, log.String())
+		}
+		g.search = func(context.Context, search.Query) ([]search.Hit, error) { return nil, nil }
+		if page, err := searcher.Find(e.Context(), tx, s, search.Request{Text: "a", Limit: 1}); err != nil || page.Exact || g.calls != 2 {
+			e.Errorf("다음 요청: %+v, %v, 엔진을 %d번 부름", page, err, g.calls)
+		}
+	})
 }

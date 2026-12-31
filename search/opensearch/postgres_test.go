@@ -268,6 +268,15 @@ func testOutage(t *testing.T, c *Client, container string) {
 	if _, err := find(); err == nil {
 		t.Error("멈춘 엔진으로 찾음")
 	}
+	if err := authz.NewDecider(api, authz.Config{Roles: map[string][]string{}, Markings: map[string][]string{}}).As(t.Context(), "person:a", func(tx pgx.Tx, s authz.Subject) error {
+		page, err := search.NewSearcher(c, log).Find(t.Context(), tx, s, search.Request{Text: "결제 새 이름", Limit: 10})
+		if len(page.Results) != 1 || page.Results[0].ID != "doc:1" || !page.Exact {
+			t.Errorf("멈춘 엔진 대신 찾은 것 %+v", page)
+		}
+		return err
+	}); err != nil {
+		t.Error(err)
+	}
 	time.Sleep(3 * time.Second) // 색인기가 몇 번 실패하게 둠
 	output(t, "docker", "start", container)
 	ready(t, c, container)
