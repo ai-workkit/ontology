@@ -22,9 +22,10 @@ import (
 )
 
 const (
-	maxSteps     = 4
-	maxObjects   = 10_000
-	defaultLimit = 100
+	maxSteps       = 4
+	maxBranchSteps = 16 // 갈래가 있는 정의 하나의 단계. 링크 하나를 되풀이하는 depth는 여기서도 maxSteps까지임
+	maxObjects     = 10_000
+	defaultLimit   = 100
 )
 
 // ask는 POST /v1/query의 본문. 필드의 뜻은 docs/design/query.md에 있음.
@@ -43,12 +44,25 @@ type ask struct {
 }
 
 type follow struct {
-	Link    string     `json:"link"`
-	Reverse bool       `json:"reverse"`
-	To      string     `json:"to"`
-	Depth   int        `json:"depth"`
-	Where   []string   `json:"where"`
-	Without [][]follow `json:"-"`
+	Link    string            `json:"link"`
+	Reverse bool              `json:"reverse"`
+	To      string            `json:"to"`
+	Depth   int               `json:"depth"`
+	Where   []string          `json:"where"`
+	Without [][]follow        `json:"-"`
+	before  *defs.QueryWindow // 갈래에만 있음
+}
+
+// branch는 시작 객체에서 퍼진 갈래 하나. 저장된 질의에만 있음.
+type branch struct {
+	name       string
+	via        []via
+	properties []string // 비면 응답에 넣지 않음
+}
+
+type via struct {
+	follow
+	from string // 앞의 갈래. 비면 시작 객체
 }
 
 // refusal은 부르는 쪽이 요청을 고쳐야 하는 거부. reason에는 요청에 든 글자와 정의의 이름만 넣음.
@@ -101,10 +115,12 @@ type plan struct {
 	after *cursor // 첫 쪽이면 nil
 	// properties는 응답에 넣을 속성. nil이면 모두
 	properties []string
+	steps      int // 링크를 건너는 횟수의 상한
+	branches   []branch
 }
 
 func newPlan(set defs.Set, q ask, now time.Time) (plan, error) {
-	p := plan{set: set, ask: q, limit: q.Limit, max: maxObjects, loc: time.UTC, at: now}
+	p := plan{set: set, ask: q, limit: q.Limit, max: maxObjects, loc: time.UTC, at: now, steps: maxSteps}
 	if q.TimeZone != "" {
 		loc, err := time.LoadLocation(q.TimeZone)
 		if err != nil || q.TimeZone == "Local" {
@@ -147,15 +163,22 @@ type builder struct {
 	subject authz.Subject
 	args    []any
 	with    []string
-	steps   int
+	crossed int // 링크를 건넌 횟수
 	aliases int // without의 객체 표에 붙인 별명의 수
 }
 
-// statement는 DB에 보낼 문장. typ은 결과로 나오는 객체의 유형.
+// statement는 DB에 보낼 문장. typ은 결과로 나오는 객체의 유형. 갈래가 있으면 typ 대신 branches가 있음.
 type statement struct {
-	sql  string
-	args []any
-	typ  string
+	sql      string
+	args     []any
+	typ      string
+	branches []answered
+}
+
+// answered는 응답에 넣는 갈래. 행의 첫 번호가 이 목록의 자리임.
+type answered struct {
+	name, typ  string
+	properties []string
 }
 
 // statement는 s에게 보이는 것만 읽는 문장을 만듦. 빈 Subject로 부르면 요청을 검사하기만 하는 셈임.
@@ -175,6 +198,10 @@ func (p plan) statement(s authz.Subject) (statement, error) {
 		return none, err
 	}
 	last := b.cte("SELECT o.id FROM " + table(at) + " o WHERE " + where + without)
+	if b.branches != nil {
+		sql, branches, err := b.branched(at, last)
+		return statement{sql: sql, args: b.args, branches: branches}, err
+	}
 	for _, f := range p.ask.Follow {
 		if at, last, err = b.follow(at, last, f); err != nil {
 			return none, err
@@ -182,10 +209,10 @@ func (p plan) statement(s authz.Subject) (statement, error) {
 	}
 	if p.ask.Count != nil {
 		sql, err := b.count(at, last)
-		return statement{sql, b.args, at.Name}, err
+		return statement{sql: sql, args: b.args, typ: at.Name}, err
 	}
 	sql, err := b.page(at, last)
-	return statement{sql, b.args, at.Name}, err
+	return statement{sql: sql, args: b.args, typ: at.Name}, err
 }
 
 // arg는 값을 매개변수로 더하고 그 자리를 돌려줌.
@@ -193,6 +220,9 @@ func (b *builder) arg(value any, typ string) string {
 	b.args = append(b.args, value)
 	return fmt.Sprintf("$%d::%s", len(b.args), typ)
 }
+
+// firstStep은 시작 객체를 담은 단계의 이름.
+const firstStep = "s0"
 
 // cte는 ID만 담은 단계를 더하고 그 이름을 돌려줌.
 func (b *builder) cte(query string) string {
@@ -203,10 +233,10 @@ func (b *builder) cte(query string) string {
 
 // step은 링크를 건널 횟수를 더함. depth가 큰 수여도 넘치지 않게 남은 횟수와 견줌.
 func (b *builder) step(n int) error {
-	if n > maxSteps-b.steps {
+	if n > maxSteps || n > b.steps-b.crossed {
 		return errTooManySteps
 	}
-	b.steps += n
+	b.crossed += n
 	return nil
 }
 
@@ -335,6 +365,13 @@ func (b *builder) follow(at defs.Object, last string, f follow) (defs.Object, st
 	if err != nil {
 		return none, "", err
 	}
+	if f.before != nil {
+		within, err := b.beforeStart(target, *f.before)
+		if err != nil {
+			return none, "", err
+		}
+		where += " AND " + within
+	}
 	near, far := sides(f.Reverse)
 	hop := func(from, where string) string {
 		return b.cte(fmt.Sprintf("SELECT DISTINCT o.id FROM %s s JOIN %s l ON l.%s = s.id JOIN %s o ON o.id = l.%s WHERE %s",
@@ -351,6 +388,85 @@ func (b *builder) follow(at defs.Object, last string, f follow) (defs.Object, st
 	}
 	return target, b.cte(fmt.Sprintf("SELECT o.id FROM (%s) u JOIN %s o ON o.id = u.id WHERE %s",
 		strings.Join(reached, " UNION "), table(target), where)), nil
+}
+
+// beforeStart는 별명 o인 객체의 시각이 시작 객체의 시각과 그 몇 시간 전 사이인 조건. 어느 쪽이든 시각이 비면 맞지 않음.
+func (b *builder) beforeStart(o defs.Object, w defs.QueryWindow) (string, error) {
+	start := b.set.Objects[b.ask.Type]
+	for _, end := range []struct {
+		of   defs.Object
+		name string
+	}{{o, w.Property}, {start, w.Start}} {
+		p, err := property(end.of, end.name)
+		if err != nil {
+			return "", err
+		}
+		if p.Type != "timestamp" || p.List {
+			return "", bad("before_start의 %s는 시각이 아님", end.name)
+		}
+	}
+	at, from := "o."+ident(w.Property), "a."+ident(w.Start)
+	return fmt.Sprintf("EXISTS (SELECT FROM %s s JOIN %s a ON a.id = s.id WHERE %s AND %s <= %s AND %[4]s >= %[5]s - make_interval(hours => %[6]s))",
+		firstStep, table(start), b.visible("a"), at, from, b.arg(w.Hours, "int")), nil
+}
+
+// branched는 갈래를 적은 순서대로 만들고, 응답에 넣는 갈래의 객체와 상한을 볼 전체 수를 읽는 문장.
+// 첫 열은 전체 수이고 객체가 없거나 상한을 넘으면 나머지가 NULL인 행 하나만 나옴.
+func (b *builder) branched(start defs.Object, first string) (string, []answered, error) {
+	type reached struct {
+		typ  defs.Object
+		last string
+	}
+	done := map[string]reached{"": {start, first}}
+	var out []answered
+	var found, shown []string
+	for _, br := range b.branches {
+		if _, twice := done[br.name]; twice {
+			return "", nil, bad("갈래 %q가 두 번 있음", br.name)
+		}
+		var here reached
+		var parts []string
+		for _, v := range br.via {
+			from, ok := done[v.from]
+			if !ok {
+				return "", nil, bad("갈래 %q의 앞에 갈래 %q가 없음", br.name, v.from)
+			}
+			typ, last, err := b.follow(from.typ, from.last, v.follow)
+			if err != nil {
+				return "", nil, err
+			}
+			if parts != nil && typ.Name != here.typ.Name {
+				return "", nil, bad("갈래 %q로 닿는 유형이 %s와 %s로 다름", br.name, here.typ.Name, typ.Name)
+			}
+			here, parts = reached{typ, last}, append(parts, "SELECT id FROM "+last)
+		}
+		if len(parts) > 1 {
+			here.last = b.cte(strings.Join(parts, " UNION "))
+		}
+		done[br.name] = here
+		if br.properties == nil {
+			continue
+		}
+		b.properties = br.properties
+		properties, _, err := b.shown(here.typ)
+		if err != nil {
+			return "", nil, err
+		}
+		n := len(out)
+		out = append(out, answered{br.name, here.typ.Name, br.properties})
+		found = append(found, fmt.Sprintf("SELECT %d AS branch, id FROM %s", n, here.last))
+		shown = append(shown, fmt.Sprintf("SELECT f.branch, o.id, o.observed_at, %s AS stale, row_to_json((SELECT r FROM (SELECT %s) r))::text AS properties FROM found f JOIN %s o ON o.id = f.id WHERE f.branch = %d",
+			stale(here.typ), properties, table(here.typ), n))
+	}
+	if out == nil {
+		return "", nil, bad("응답에 넣는 갈래가 없음")
+	}
+	return fmt.Sprintf(`WITH %s,
+found AS MATERIALIZED (SELECT * FROM (%s) u LIMIT %d),
+h AS (SELECT count(*) AS total FROM found)
+SELECT h.total, p.branch, p.id, p.observed_at, p.stale, p.properties
+	FROM h LEFT JOIN (%s) p ON h.total <= %d ORDER BY p.branch, p.id COLLATE "C"`,
+		strings.Join(b.with, ",\n"), strings.Join(found, " UNION ALL "), b.max+1, strings.Join(shown, "\n\tUNION ALL "), b.max), out, nil
 }
 
 // where는 별명 o인 객체에 거는 조건들. 보이는지도 함께 봄.

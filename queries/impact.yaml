@@ -1,0 +1,46 @@
+api_version: query.v1
+name: impact
+description: 알림 하나의 앞 단계(울리기 전 6시간의 배포와 그 PR)와 뒤 단계(부르는 엔드포인트와 서비스), 담당 팀. 호출과 서비스 카탈로그가 수집되지 않은 곳은 비어 있음
+params:
+  - {name: fingerprint, type: string, description: 알림 관리자의 지문}
+  - {name: fired_ms, type: int, min: 0, max: 9007199254740991, description: 울린 시각. 유닉스 밀리초}
+  - {name: hops, type: int, min: 1, max: 4, default: 4, description: 부르는 쪽으로 거슬러 갈 호출의 단계 수}
+type: Alert
+where: ['id=alert:{fingerprint}/{fired_ms}']
+branches:
+  - name: alerted_service
+    via: [{link: alert_on, to: Service}]
+  - name: endpoints
+    via:
+      - {link: alert_on, to: Endpoint}
+      - {from: alerted_service, link: endpoint_of, reverse: true}
+    properties: [service, method, route, req_per_h, error_rate]
+  - name: services
+    via:
+      - {link: alert_on, to: Service}
+      - {from: endpoints, link: endpoint_of}
+    properties: [name, tier]
+  - name: deploys
+    via:
+      - {from: services, link: deploy_of, reverse: true, before_start: {property: started_at, start: fired_at, hours: 6}}
+    properties: [service, env, version, started_at, finished_at, result, rolled_back_at]
+  - name: commits
+    via: [{from: deploys, link: deploy_includes}]
+  - name: pull_requests
+    via: [{from: commits, link: pr_contains, reverse: true}]
+    properties: [number, title, state, merged_at]
+  - name: callers
+    via: [{from: endpoints, link: calls, reverse: true, depth_param: hops}]
+    properties: [service, method, route, req_per_h, error_rate]
+  - name: calling_services
+    via: [{from: callers, link: endpoint_of}]
+    properties: [name, tier]
+  - name: repos
+    via:
+      - {from: services, link: service_in_repo}
+      - {from: calling_services, link: service_in_repo}
+  - name: teams
+    via: [{from: repos, link: repo_owned_by}]
+    properties: [name, slug, oncall_schedule_ref, channel_id]
+max_objects: 1000
+timeout_seconds: 5
