@@ -150,6 +150,7 @@ err = bots.As(ctx, token, authz.ScopeQuery, "open_issues", func(tx pgx.Tx, s aut
 | `people_by_account(tracker, accounts)` | `ontology_api`, `ontology_sync_issue` | `slack`, `github`(소문자), `jira`의 계정과 이어진 `Person`의 ID. 두 사람의 계정이면 뺌 |
 | `people_by_slack(users)` | `ontology_api` | Slack 사용자 ID에 이어진 `person:<id>`. 모르는 ID, 두 사람에게 있는 ID, 지운 사람은 빠짐. 퇴사자는 가명 처리에서 ID가 지워짐 |
 | `issue_owner(issue)` | `ontology_api` | 이슈의 `tracker`, `key`, 저장소의 `full_name`, `observed_at`. 표지로 거르지 않음. `query.md` 「`GET /v1/issues/{id}`」 |
+| `daily_counts(day)` | `ontology_api` | UTC 하루의 봇 이름과 `BotRun`, `Proposal`의 수. 표지로 거르지 않음. 모두 셀 수 없는 날이면 `55000`. `daily-counts.md` |
 | `open_repos()`, `id_repo(object)` | `ontology_api`, `ontology_analyst` | 공개라고 확인된 저장소, ID에 든 저장소. 정책의 식이 부름 |
 | `markings_complete(object, markings)` | `ontology_api`, `ontology_analyst` | 표지가 빠진 비공개 객체면 거짓(`markings.md`) |
 | `subject_markings`, `team_markings`, `policy_shape`, `keep_policy`, `protect_rows` | 없음 | 위 함수와 권한 SQL이 부름 |

@@ -25,6 +25,7 @@
 | `migrations/0024_proposal_api.sql` | 승인 게이트에 돌려줄 `Proposal.attachments`, `param_order`, `traceparent`. `proposals.md` |
 | `migrations/0026_execution_key.sql` | 승인 문서를 서명한 키의 이름 `Execution.key_id`. `proposals.md` |
 | `migrations/0028_history_since.sql` | 어느 시각 뒤에 끝난 이력만 읽는 `object_history()`. `proposals.md` 「승인자가 보는 근거」 |
+| `migrations/0029_daily_counts.sql` | 하루의 `BotRun`과 `Proposal`을 봇별로 세는 함수 `daily_counts()`와 `bot_run_span (started_at)`의 인덱스. `daily-counts.md` |
 | `sql/grants.sql` | 지금 정의의 권한과 행 보안의 정책 전체. PR에서 권한의 차이를 읽는 자리 |
 | `store/objects.go`, `cmd/grants-gen` | 정의에서 `sql/grants.sql`을 만듦 |
 | `actionlog/`, `cmd/action-log` | 연쇄를 검사하는 패키지와 명령 |

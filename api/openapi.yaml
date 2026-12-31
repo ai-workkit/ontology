@@ -381,8 +381,53 @@ paths:
         '503':
           description: record_unavailable. 기록하지 못함. 다시 보내면 됨
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /v1/daily-counts:
+    get:
+      operationId: dailyCounts
+      summary: 하루의 봇별 BotRun과 Proposal 수
+      description: |
+        호출자는 bot-record만 받음. 표지와 상관없이 모두 세고 봇 이름과 수만 돌려줌. 사람의 주체는 받지 않음. 기한은 10초.
+        세는 기준은 docs/design/daily-counts.md에 있음.
+      parameters:
+        - {name: day, in: query, required: true, description: UTC 날짜. 다른 파라미터는 거부함, schema: {type: string, format: date}}
+        - {name: X-Ai-Workkit-Caller, in: header, required: true, schema: {const: bot-record}}
+        - {name: X-Ai-Workkit-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
+        - {name: X-Ai-Workkit-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
+      responses:
+        '200':
+          description: 모두 셈. 없는 날은 빈 객체이고 0인 봇은 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DailyCounts'}
+              example: {day: '2026-12-22', bot_runs: {review-bot: 5}, proposals: {review-bot: 1}}
+        '400':
+          description: bad_request. day가 없거나 둘이거나 날짜가 아님, 다른 파라미터가 있음
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '401':
+          description: unauthorized. 서명이 없거나 틀림
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '403':
+          description: wrong_caller. bot-record가 아님
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '409':
+          description: day_not_countable. 끝나지 않은 날이거나 실행이 보관 기간이 지나 지워졌을 수 있는 날이라 일부만 셀 수 있음
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '413':
+          description: too_large. 본문이 4KiB를 넘음
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '503':
+          description: daily_counts_unavailable. 세지 못했거나 기한을 넘김. 다시 불러도 됨
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
 components:
   schemas:
+    DailyCounts:
+      type: object
+      additionalProperties: false
+      required: [day, bot_runs, proposals]
+      properties:
+        day: {type: string, format: date}
+        bot_runs: {type: object, additionalProperties: {type: integer, minimum: 1}, description: 봇마다 그날 시작한 실행의 수. 봇 이름에 bot 접두사가 없음}
+        proposals: {type: object, additionalProperties: {type: integer, minimum: 1}, description: 봇마다 그날 기록한 제안의 수. refused는 뺌}
     RoleCheck:
       type: object
       additionalProperties: false
@@ -613,5 +658,6 @@ components:
         code:
           enum: [bad_request, unauthorized, wrong_caller, too_large, role_unavailable, room_unavailable, unknown_subject, too_many_steps, too_many_objects,
             query_unavailable, query_timeout, unknown_issue, issue_unavailable, not_proposer, proposal_closed, proposal_refused, proposal_unavailable,
-            unknown_proposal, record_unavailable, execution_conflict, action_changed, unknown_query, query_not_allowed]
+            unknown_proposal, record_unavailable, execution_conflict, action_changed, unknown_query, query_not_allowed, day_not_countable,
+            daily_counts_unavailable]
         reason: {type: string, description: 질의와 제안의 bad_request에만 붙을 수 있음. 부르는 쪽이 고칠 것}
