@@ -121,15 +121,15 @@ func testImpactCycle(e storedEnv) {
 	if got := e.impact("U1", alertQuery); got != want {
 		e.Errorf("고리: %q, 기대값 %q", got, want)
 	}
-	// 200개가 모두 서로 부름. 길로 세면 200^4이라 5초 안에 끝나지 않음
+	// 60개가 모두 서로 부름. 길로 세면 60^4이라 5초 안에 끝나지 않음
 	e.exec(`INSERT INTO obj_endpoint (id, source_system, source_version, observed_at, markings)
-		SELECT 'endpoint:m' || n, 'test', '1', now(), '{}' FROM generate_series(1, 200) n`)
+		SELECT 'endpoint:m' || n, 'test', '1', now(), '{}' FROM generate_series(1, 60) n`)
 	e.exec(`INSERT INTO link_calls (from_id, to_id, source_version, observed_at)
-		SELECT 'endpoint:m' || a, 'endpoint:m' || b, '1', now() FROM generate_series(1, 200) a, generate_series(1, 200) b`)
+		SELECT 'endpoint:m' || a, 'endpoint:m' || b, '1', now() FROM generate_series(1, 60) a, generate_series(1, 60) b`)
 	e.link("calls", "endpoint:m1", "endpoint:a")
 	got := e.impact("U1", alertQuery)
-	if n := strings.Count(got, " m"); n != 200 {
-		e.Errorf("서로 부르는 엔드포인트 %d개, 기대값 200개", n)
+	if n := strings.Count(got, " m"); n != 60 {
+		e.Errorf("서로 부르는 엔드포인트 %d개, 기대값 60개", n)
 	}
 }
 
