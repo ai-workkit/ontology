@@ -14,8 +14,8 @@
 ## 범위 밖
 
 - 실제 액션 정의 열 개(`actions/`)와 CI의 `lint actions` 단계: 이슈 #7
-- 검증 규칙 함수의 구현과 파라미터 값 검사: 이슈 #31(Go), `bot-guard#4`(Rust). 이 계약은 이름, 인자, 도는 단계까지 정함. `mute_of_alert`의 Go 구현만 이슈 #63에서 `rules/`에 먼저 둠
-- 규칙 함수의 공용 테스트 벡터: 이슈 #32. 파일 형식과 `mute_of_alert` 사례는 이슈 #63에서 먼저 더함(아래 「공용 벡터」)
+- 검증 규칙 함수의 구현과 파라미터 값 검사: 이슈 #31(Go), `bot-guard#4`(Rust). 이 계약은 이름, 인자, 도는 단계까지 정함. `mute_of_alert`(이슈 #63)와 `review_of_pr`(이슈 #51)의 Go 구현만 `rules/`에 먼저 둠
+- 규칙 함수의 공용 테스트 벡터: 이슈 #32. 파일 형식과 `mute_of_alert` 사례는 이슈 #63, `objects` 필드와 `review_of_pr` 사례는 이슈 #51에서 먼저 더함(아래 「공용 벡터」)
 - `ontology_edits`를 실제로 적용하는 코드와 기록 표: 이슈 #10, #31
 - 승인 역할과 IdP 그룹의 대응: 이슈 #3
 - bot-guard의 핸들러 목록 파일 생성: `bot-guard#4`
@@ -179,11 +179,13 @@
 | `name` | 사례 이름 |
 | `rule`, `args` | 정의의 `rule.name`, `rule.args`와 같은 값 |
 | `params` | 승인 문서의 `params`와 같은 모양의 값 |
+| `objects` | 객체 저장소에 있는 객체. `type`(유형 이름), `id`, `properties`. 규칙이 객체를 읽지 않으면 뺌. 적지 않은 속성은 값이 없는 것임 |
 | `links` | 객체 저장소에 있는 링크. `link`(링크 이름), `from`, `to`(객체 ID) |
 | `pass` | 통과면 `true`, 거부면 `false` |
 
 - 거부 코드는 정의의 검증 `id`에서 나오므로 벡터에 적지 않음
-- `mute_of` 링크가 둘 이상인 음소거는 N:1을 어긴 상태라 거부함
+- `mute_of` 링크가 둘 이상인 음소거는 N:1을 어긴 상태라 거부함. `review_of_pr`의 `execution_of`, `proposal_targets`도 같음
+- `external_ref`가 같은 리뷰 실행이 다른 PR에도 있으면 `review_of_pr`는 거부함
 - 저장소 오류, 값이 없는 파라미터, 구현되지 않은 규칙은 거부 코드가 없는 오류로 끝나고 통과하지 않음
 - 단계에 `execute`가 없는 규칙의 사례는 실행기 대조에서 제외함
 
@@ -216,7 +218,7 @@
 | `review_of_pr` | `Execution`(`external_ref`), `Proposal`(`action_type`), `execution_of`, `proposal_targets` |
 
 - 표에 없는 함수는 파라미터와 설정 밖의 정의를 읽지 않음
-- `mute_of_alert` 말고는 아직 구현이 없어 「통과 조건」에서 옮긴 것임. 구현할 때(#31) 읽는 것이 다르면 이 표와 `defs/action.go`의 `ruleReads`를 함께 고침
+- `mute_of_alert`, `review_of_pr` 말고는 아직 구현이 없어 「통과 조건」에서 옮긴 것임. 구현할 때(#31) 읽는 것이 다르면 이 표와 `defs/action.go`의 `ruleReads`를 함께 고침
 - 정의 집합에 없는 이름은 보지 않음
 
 ### 온톨로지 편집
