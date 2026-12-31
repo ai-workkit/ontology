@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/ai-workkit/bot-approval/reqauth"
@@ -59,25 +60,31 @@ func RoleCheck(roles Roles, keys map[string][]reqauth.Key, log *slog.Logger) htt
 
 // signedBody는 caller가 서명한 본문을 읽음. 받지 못하면 거부하는 응답을 보내고 거짓.
 func signedBody(w http.ResponseWriter, r *http.Request, keys map[string][]reqauth.Key, caller string, limit int64) ([]byte, bool) {
+	body, _, ok := signedByOne(w, r, keys, []string{caller}, limit)
+	return body, ok
+}
+
+// signedByOne은 signedBody와 같고 부를 수 있는 호출자가 여럿임. 서명한 호출자도 돌려줌.
+func signedByOne(w http.ResponseWriter, r *http.Request, keys map[string][]reqauth.Key, callers []string, limit int64) ([]byte, string, bool) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
 		refuse(w, http.StatusRequestEntityTooLarge, "too_large")
-		return nil, false
+		return nil, "", false
 	}
 	if err != nil {
 		refuse(w, http.StatusBadRequest, "bad_request")
-		return nil, false
+		return nil, "", false
 	}
 	signer, err := reqauth.Verify(keys, r, body, time.Now())
 	if err != nil {
 		refuse(w, http.StatusUnauthorized, "unauthorized")
-		return nil, false
+		return nil, "", false
 	}
-	if signer != caller {
+	if !slices.Contains(callers, signer) {
 		refuse(w, http.StatusForbidden, "wrong_caller")
-		return nil, false
+		return nil, "", false
 	}
-	return body, true
+	return body, signer, true
 }
 
 func refuse(w http.ResponseWriter, status int, code string) {

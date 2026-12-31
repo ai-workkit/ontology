@@ -104,7 +104,7 @@ func setUp(t *testing.T) {
 	t.Setenv("ONTOLOGY_APPROVAL_URL", "http://127.0.0.1:1")
 	setFile(t, "ONTOLOGY_APPROVAL_KEY_FILE", keyOf("0b")+"\n")
 	setFile(t, "ONTOLOGY_BOT_KEYS_FILE", botKey(t).PublicKey)
-	setKeys(t, `{"approval": ["`+keyOf("0a")+`"], "bot-runtime": ["`+keyOf("0e")+`"], "ontology-ui": ["`+keyOf("0c")+`", "`+keyOf("0d")+`"]}`)
+	setKeys(t, `{"approval": ["`+keyOf("0a")+`"], "bot-runtime": ["`+keyOf("0e")+`"], "guard": ["`+keyOf("0f")+`"], "publisher": ["`+keyOf("0f")+`"], "ontology-ui": ["`+keyOf("0c")+`", "`+keyOf("0d")+`"]}`)
 }
 
 func TestSettings(t *testing.T) {
@@ -241,6 +241,8 @@ func TestPools(t *testing.T) {
 		{"POST", "/v1/authz/room-check", "bot-runtime", "0e", `{"members": ["slack:T0EXAMPLE/U1"], "evidence": ["repo:1"]}`, "checks"},
 		{"POST", "/v1/proposals", "", "", `{"action": "block_ip"}`, "queries"},
 		{"GET", "/v1/proposals/p-1", "approval", "0a", "", "checks"},
+		{"POST", "/v1/proposals/p-1/decisions", "approval", "0a", `{"kind": "signed", "at": 1}`, "queries"},
+		{"POST", "/v1/proposals/p-1/executions", "guard", "0f", `{"nonce": "0af7651916cd43dd8448eb211c80319c", "key_id": "k", "executor_version": "1", "started_at": 1, "finished_at": 1, "result": "succeeded", "reason": "readback_ok"}`, "queries"},
 		{"GET", "/readyz", "", "", "", "checks"},
 	} {
 		dialed = nil

@@ -102,7 +102,7 @@ SELECT keep_policy('obj_endpoint', 'api', 'FOR ALL TO ontology_api USING (markin
 SELECT keep_policy('obj_endpoint', 'work', 'FOR ALL TO ontology_derive, ontology_sync_ops_board USING (true) WITH CHECK (true)');
 
 GRANT SELECT ON obj_execution TO ontology_analyst, ontology_api, ontology_derive;
-GRANT INSERT ("deleted_at", "envelope_nonce", "executor_version", "external_ref", "id", "markings", "observed_at", "proposal", "readback_ok", "result", "source_system", "source_version", "started_at") ON obj_execution TO ontology_api;
+GRANT INSERT ("deleted_at", "envelope_nonce", "executor_version", "external_ref", "id", "key_id", "markings", "observed_at", "proposal", "readback_ok", "result", "source_system", "source_version", "started_at") ON obj_execution TO ontology_api;
 SELECT keep_policy('obj_execution', 'analyst', 'FOR SELECT TO ontology_analyst USING (markings = ''{}'' AND (EXISTS (SELECT FROM unnest(markings) m WHERE starts_with(m, ''repo:'')) OR id_repo(id) IN (SELECT open_repos()) OR markings_complete(id, markings)))');
 SELECT keep_policy('obj_execution', 'api', 'FOR ALL TO ontology_api USING (markings <@ (SELECT passed_markings()) AND (EXISTS (SELECT FROM unnest(markings) m WHERE starts_with(m, ''repo:'')) OR id_repo(id) IN (SELECT open_repos()) OR markings_complete(id, markings))) WITH CHECK (true)');
 SELECT keep_policy('obj_execution', 'work', 'FOR ALL TO ontology_derive USING (true) WITH CHECK (true)');

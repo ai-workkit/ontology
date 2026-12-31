@@ -46,7 +46,7 @@ const (
 )
 
 // callers는 키 파일에 적을 수 있는 호출자.
-var callers = []string{"approval", "bot-runtime", "ontology-ui"}
+var callers = []string{"approval", "bot-runtime", "guard", "ontology-ui", "publisher"}
 
 // workspaceID는 Slack 워크스페이스의 ID. 이름을 적으면 방의 구성원이 모두 모르는 사람이 됨.
 var workspaceID = regexp.MustCompile(`^[TE][A-Z0-9]+$`)
@@ -257,6 +257,9 @@ func routes(p pools, s settings, log *slog.Logger) (http.Handler, error) {
 		return nil, fmt.Errorf("ONTOLOGY_ACTION_CONFIG_FILE: %w", err)
 	}
 	mux.Handle("POST /v1/proposals", api.SubmitProposal(submitter, log))
+	recorder := proposals.NewRecorder(p.queries, s.set, s.actions)
+	mux.Handle("POST /v1/proposals/{id}/decisions", api.Decide(recorder, s.keys, log))
+	mux.Handle("POST /v1/proposals/{id}/executions", api.Execute(recorder, s.keys, log))
 	mux.Handle("GET /v1/proposals/{id}", api.Proposal(p.checks, s.keys, log))
 	checks := authz.NewDecider(p.checks, s.roles)
 	mux.Handle("POST /v1/authz/role-check", api.RoleCheck(checks, s.keys, log))

@@ -8,6 +8,7 @@ freshness: {event_p95: 1m, reconcile: 1d}
 properties:
   proposal: {type: string, writer: action}
   envelope_nonce: {type: string, writer: action}
+  key_id: {type: string, description: 승인 문서를 서명한 키의 이름, writer: action}
   executor_version: {type: string, writer: action}
   started_at: {type: timestamp, writer: action}
   result: {type: string, writer: action}

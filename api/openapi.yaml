@@ -244,6 +244,93 @@ paths:
         '503':
           description: proposal_unavailable. 읽지 못함
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /v1/proposals/{id}/decisions:
+    post:
+      operationId: recordDecision
+      summary: 승인 게이트의 결정 기록
+      description: |
+        승인 게이트가 승인, 거절, 서명, 실패를 하나씩 보냄. 같은 결정을 다시 보내도 한 번만 기록함. 규칙은 docs/design/proposals.md 「승인 기록」.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'}}
+        - {name: X-Ai-Workkit-Caller, in: header, required: true, schema: {const: approval}}
+        - {name: X-Ai-Workkit-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
+        - {name: X-Ai-Workkit-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
+      requestBody:
+        required: true
+        description: 16KiB까지
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Decision'}
+            example: {kind: approval, actor: 'person:123', role: security-approver, at: 1800000000}
+      responses:
+        '200':
+          description: 기록함. 이미 기록한 것이면 바뀌는 것이 없음
+          content: {application/json: {schema: {$ref: '#/components/schemas/RecordedProposal'}}}
+        '400':
+          description: bad_request. JSON이 아님, 모르는 필드, 형식에 맞지 않는 값
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '401':
+          description: unauthorized. 서명이 없거나 틀림
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '403':
+          description: wrong_caller. approval이 아님
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '404':
+          description: unknown_proposal. 없거나 지워졌거나 ID의 모양이 틀림
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '409':
+          description: proposal_closed. 접수 때 거부한 제안
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '413':
+          description: too_large. 본문이 16KiB를 넘음
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '503':
+          description: record_unavailable. 기록하지 못함. 다시 보내면 됨
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /v1/proposals/{id}/executions:
+    post:
+      operationId: recordExecution
+      summary: 실행 결과 기록
+      description: |
+        액션 정의의 executor가 실행을 끝낸 뒤 보냄. 성공이면 정의의 ontology_edits를 함께 적용함.
+        같은 nonce의 같은 결과를 다시 보내도 한 번만 기록함. 규칙은 docs/design/proposals.md 「실행 기록」.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'}}
+        - {name: X-Ai-Workkit-Caller, in: header, required: true, schema: {enum: [guard, publisher]}}
+        - {name: X-Ai-Workkit-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
+        - {name: X-Ai-Workkit-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
+      requestBody:
+        required: true
+        description: 16KiB까지
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Execution'}
+            example: {nonce: 0af7651916cd43dd8448eb211c80319c, key_id: approval-2026, executor_version: 0.1.0, started_at: 1800000000, finished_at: 1800000003, result: succeeded, reason: readback_ok, external_ref: 'silence:1'}
+      responses:
+        '200':
+          description: 기록함. 이미 기록한 것이면 바뀌는 것이 없음
+          content: {application/json: {schema: {$ref: '#/components/schemas/RecordedProposal'}}}
+        '400':
+          description: bad_request. JSON이 아님, 모르는 필드, 형식에 맞지 않는 값
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '401':
+          description: unauthorized. 서명이 없거나 틀림
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '403':
+          description: wrong_caller. 실행기가 아니거나 이 액션의 executor가 아님
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '404':
+          description: unknown_proposal. 없거나 지워졌거나 ID의 모양이 틀림
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '409':
+          description: proposal_closed(이미 끝난 제안), execution_conflict(같은 nonce의 다른 결과), action_changed(제안한 뒤 정의가 바뀌어 편집을 정할 수 없음)
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '413':
+          description: too_large. 본문이 16KiB를 넘음
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '503':
+          description: record_unavailable. 기록하지 못함. 다시 보내면 됨
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
 components:
   schemas:
     RoleCheck:
@@ -424,6 +511,34 @@ components:
         on_behalf_of: {type: string, description: '봇에게 요청한 사람. person:<id>. 예약 실행이면 빈 글자'}
         expires_at: {type: integer, description: 유닉스 초}
         traceparent: {type: string}
+    Decision:
+      type: object
+      additionalProperties: false
+      required: [kind, at]
+      properties:
+        kind: {enum: [approval, signed, rejected, failed], description: 'signed는 승인 수가 차서 승인 문서를 발급함, failed는 서명이나 전달에 실패함'}
+        actor: {type: string, description: '결정한 사람 person:<id>. approval과 rejected에 필수. 정책 승인이면 policy:<액션>@<버전>'}
+        role: {type: string, description: 클릭할 때 확인한 역할. 사람의 결정에 필수}
+        refusal: {type: string, pattern: '^[a-z][a-z0-9_]{0,63}$', description: failed에만 적는 이유의 코드}
+        at: {type: integer, description: 일어난 때. 유닉스 초}
+    Execution:
+      type: object
+      additionalProperties: false
+      required: [nonce, key_id, executor_version, started_at, finished_at, result, reason]
+      properties:
+        nonce: {type: string, pattern: '^[0-9a-f]{32}$', description: 승인 문서의 nonce}
+        key_id: {type: string, description: 승인 문서를 서명한 키의 이름}
+        executor_version: {type: string}
+        started_at: {type: integer, description: 유닉스 초}
+        finished_at: {type: integer, description: readback이 끝난 때. 유닉스 초}
+        result: {enum: [succeeded, failed], description: 확정하지 못한 실행은 확정한 뒤에 보냄}
+        reason: {type: string, pattern: '^[a-z][a-z0-9_]{0,63}$', description: 실행기가 남긴 판정의 코드. 되읽어 확인한 성공은 readback_ok이고 실패에는 쓸 수 없음}
+        external_ref: {type: string, description: 바깥 시스템의 결과 ID. 2048바이트까지}
+    RecordedProposal:
+      type: object
+      required: [status]
+      properties:
+        status: {enum: [pending, approved, rejected, expired, executed, failed]}
     Error:
       type: object
       required: [code]
@@ -431,5 +546,5 @@ components:
         code:
           enum: [bad_request, unauthorized, wrong_caller, too_large, role_unavailable, room_unavailable, unknown_subject, too_many_steps, too_many_objects,
             query_unavailable, query_timeout, unknown_issue, issue_unavailable, not_proposer, proposal_closed, proposal_refused, proposal_unavailable,
-            unknown_proposal]
+            unknown_proposal, record_unavailable, execution_conflict, action_changed]
         reason: {type: string, description: 질의와 제안의 bad_request에만 붙을 수 있음. 부르는 쪽이 고칠 것}

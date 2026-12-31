@@ -28,8 +28,8 @@ const (
 // 나머지는 이미 접수한 제안에도 올 수 있어 기록하지 않음.
 var gateRefusals = []string{"invalid_proposal", "unknown_action", "bound_sha_unsupported", "card_too_large"}
 
-// ErrClosed는 승인 게이트가 이 제안의 접수를 이미 끝냈다는 뜻(승인, 거절, 기한 지남).
-var ErrClosed = errors.New("승인 게이트에서 이미 끝난 제안")
+// ErrClosed는 승인, 거절, 거부, 기한으로 이미 끝난 제안이라는 뜻.
+var ErrClosed = errors.New("이미 끝난 제안")
 
 // Gate는 bot-approval의 POST /v1/proposals를 부름. 형식은 bot-approval의 docs/gate-api.md에 있음.
 type Gate struct {
