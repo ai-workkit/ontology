@@ -1349,6 +1349,7 @@ go run ./cmd/collector endpoint          # ops-board가 내보낸 시간별 지�
 - Slack 스레드 수집기는 `SLACK_TEAM`이 있을 때 켜짐. 글의 내용은 저장하지 않고 스레드는 그 방의 구성원에게만 보임(`docs/design/collect-slack.md`).
 - `reconcile`은 놓친 웹훅과 지워진 객체를 찾아 고치고, 고친 수를 `ontology_reconcile_drift_total`로 OTLP 주소에 보냄. 주기와 설정은 `docs/design/reconcile.md`에 있음.
 - `go run ./cmd/collector reconcile-ops`는 알림, 장애, 배포를 한 번 재대조하고 게이트웨이의 차단 목록과 다른 `IpBlock`을 표시함(`docs/design/collect-ops.md`).
+- 음소거와 차단 제안의 근거가 되는 ops-board의 알림은 `OPSBOARD_ALERTS_DB=<alerts.db> OPSBOARD_SECURITY_MATCHER=<라벨>=<값> go run ./cmd/collector reconcile-ops`로 제안을 내기 전에 넣음.
 - `endpoint`는 `Endpoint` 객체와 `p50_ms_by_hour`, `slow_hours_14d` 같은 파생 속성을 씀. 환경 변수, 종료 코드마다 할 일은 `docs/design/collector-endpoint.md`에 있음.
 - 환경 변수, 쓰기 규칙, 수집기를 더하는 방법은 `docs/design/collector.md`에 있음.
 

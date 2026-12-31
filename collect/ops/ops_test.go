@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ai-workkit/ops-board/alert"
+
 	"ontology/collect/core"
 	"ontology/defs"
 )
@@ -208,6 +210,7 @@ func TestSnapshot_MatchesDefinitions(t *testing.T) {
 		absent []string // 도구에 없어 아직 채우지 않는 속성
 	}{
 		{Alerts(nil, nil), Alert{}.Snapshot(), []string{"noise_votes", "reactions"}},
+		{OpsBoardAlerts(nil), (&OpsBoard{}).snapshot(alert.Occurrence{}, nil), nil},
 		{Incidents(nil), Incident{Alerts: []string{}}.Snapshot(), nil},
 		{Deploys(nil), Deploy{Commits: []string{}}.Snapshot(), nil},
 	} {
