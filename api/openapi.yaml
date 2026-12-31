@@ -294,6 +294,40 @@ paths:
         '503':
           description: proposal_unavailable. 읽지 못함
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /v1/proposals/{id}/status:
+    get:
+      operationId: proposalStatus
+      summary: 제안의 지금 상태
+      description: |
+        호출자는 bot-runtime만 받음. 기한은 1초. 거부되거나 끝난 제안도 200. 제안의 내용과 승인자는 돌려주지 않음.
+        규칙은 docs/design/proposals.md 「런타임이 읽는 상태」.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'}}
+        - {name: X-Ai-Workkit-Caller, in: header, required: true, schema: {const: bot-runtime}}
+        - {name: X-Ai-Workkit-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
+        - {name: X-Ai-Workkit-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
+      responses:
+        '200':
+          description: 찾음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProposalStatus'}
+              example: {proposal_id: p-1, status: executed, expires_at: 1800003600, execution: {result: succeeded, readback_ok: true, started_at: 1800000000, finished_at: 1800000003}}
+        '401':
+          description: unauthorized. 서명이 없거나 틀림
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '403':
+          description: wrong_caller. bot-runtime이 아님
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '404':
+          description: unknown_proposal. 없거나 지워졌거나 ID의 모양이 틀림
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '413':
+          description: too_large. 본문이 4KiB를 넘음
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '503':
+          description: proposal_unavailable. 읽지 못함. 다시 읽으면 됨
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /v1/proposals/{id}/decisions:
     post:
       operationId: recordDecision
@@ -646,6 +680,23 @@ components:
         result: {enum: [succeeded, failed], description: 확정하지 못한 실행은 확정한 뒤에 보냄}
         reason: {type: string, pattern: '^[a-z][a-z0-9_]{0,63}$', description: 실행기가 남긴 판정의 코드. 되읽어 확인한 성공은 readback_ok이고 실패에는 쓸 수 없음}
         external_ref: {type: string, description: 바깥 시스템의 결과 ID. 2048바이트까지}
+    ProposalStatus:
+      type: object
+      required: [proposal_id, status]
+      properties:
+        proposal_id: {type: string}
+        status: {enum: [pending, approved, refused, rejected, expired, executed, failed]}
+        refusal: {type: string, description: 거부하거나 실패한 이유의 코드. 없으면 필드가 없음}
+        expires_at: {type: integer, description: 승인의 기한. 유닉스 초. 기한이 없으면 필드가 없음}
+        execution:
+          type: object
+          description: 실행기가 결과를 보낸 뒤에만 있음
+          required: [result, readback_ok, started_at, finished_at]
+          properties:
+            result: {enum: [succeeded, failed]}
+            readback_ok: {type: boolean, description: 되읽어 확인한 성공이면 참}
+            started_at: {type: integer, description: 유닉스 초}
+            finished_at: {type: integer, description: 되읽기가 끝난 유닉스 초}
     RecordedProposal:
       type: object
       required: [status]

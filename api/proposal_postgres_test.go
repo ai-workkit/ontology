@@ -109,6 +109,7 @@ func TestProposalsPostgres(t *testing.T) {
 		"못_쓰는_접속":     testProposalUnprotected,
 		"승인의_기록":      testRecordDecisions,
 		"거절의_기록":      testRecordRejection,
+		"제안의_상태":      testProposalStatus,
 		"실행의_기록":      testRecordExecution,
 		"실패한_실행":      testRecordFailure,
 		"편집_고치기":      testRecordUpdate,
@@ -138,6 +139,7 @@ func TestProposalsPostgres(t *testing.T) {
 			mux := http.NewServeMux()
 			log := slog.New(slog.NewTextHandler(t.Output(), nil))
 			mux.Handle("GET /v1/proposals/{id}", Proposal(api, e.decider, set, queryKeys(t), log))
+			mux.Handle("GET /v1/proposals/{id}/status", ProposalStatus(api, recordKeys(t), log))
 			e.reads = mux
 			server := httptest.NewServer(http.HandlerFunc(e.admit))
 			t.Cleanup(server.Close)

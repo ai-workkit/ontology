@@ -310,6 +310,57 @@ func Read(ctx context.Context, db *pgxpool.Pool, id string) (Proposal, error) {
 	return p, nil
 }
 
+// State는 제안이 지금까지 온 곳. 제안의 내용, 승인자, 외부 ID는 넣지 않음. 외부 ID에는 차단한 대역처럼 파라미터의 값이 들 수 있음.
+type State struct {
+	ID        string  `json:"proposal_id"`
+	Status    string  `json:"status"`
+	Refusal   string  `json:"refusal,omitempty"` // 거부하거나 실패한 이유의 코드
+	ExpiresAt int64   `json:"expires_at,omitempty"`
+	Execution *Result `json:"execution,omitempty"`
+}
+
+// Result는 실행기가 확정한 실행의 결과.
+type Result struct {
+	Result     string `json:"result"`
+	ReadbackOK bool   `json:"readback_ok"`
+	StartedAt  int64  `json:"started_at"`
+	FinishedAt int64  `json:"finished_at"`
+}
+
+// ReadState는 끝난 것까지 제안 하나의 상태. 없거나 지워졌으면 ErrNotFound.
+func ReadState(ctx context.Context, db *pgxpool.Pool, id string) (State, error) {
+	s := State{ID: id}
+	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		if err := authz.SeeAll(ctx, tx); err != nil {
+			return err
+		}
+		var expires, started, finished *time.Time
+		var result *string
+		var readback *bool
+		err := tx.QueryRow(ctx, `SELECT p.status, coalesce(e.refusal, ''), p.expires_at, x.result, x.readback_ok, x.started_at, x.observed_at
+			FROM obj_proposal p LEFT JOIN proposal_event e ON e.proposal = p.id AND e.status = p.status
+			LEFT JOIN link_execution_of l ON l.to_id = p.id LEFT JOIN obj_execution x ON x.id = l.from_id
+			WHERE p.id = $1 AND p.deleted_at IS NULL`, idPrefix+id).Scan(&s.Status, &s.Refusal, &expires, &result, &readback, &started, &finished)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if expires != nil {
+			s.ExpiresAt = expires.Unix()
+		}
+		if result != nil {
+			s.Execution = &Result{*result, *readback, started.Unix(), finished.Unix()}
+		}
+		return nil
+	})
+	if err != nil {
+		return State{}, err
+	}
+	return s, nil
+}
+
 // inOrder는 jsonb가 잃은 순서를 되돌림. 카드와 승인 문서의 해시가 정의의 순서로 계산됨.
 func inOrder(data []byte, order []string) (signature.Params, error) {
 	var stored signature.Params
