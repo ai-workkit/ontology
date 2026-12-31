@@ -13,7 +13,7 @@
 | `migrations/0006_person_lookup.sql` | GitHub 로그인으로 `Person`의 ID만 찾는 함수. `ontology_sync_github`만 실행함 |
 | `migrations/0007_pseudonymize_person.sql` | 퇴사자의 이름과 도구 ID를 행과 이력에서 지우는 함수. `collector-idp.md` |
 | `migrations/0008_endpoint_window.sql` | `Endpoint`의 파생 속성을 계산하는 시간 창의 표와 그 권한. `collector-endpoint.md` |
-| `migrations/0009_bot_run_span.sql` | 받은 봇 실행 span의 표와 권한. `collect-botrun.md` |
+| `migrations/0009_bot_run_span.sql`, `0035_bot_run_span_partitions.sql` | 받은 봇 실행 span의 표와 권한, 월 파티션. `collect-botrun.md` |
 | `migrations/0010_issue_collector.sql` | `Issue`의 `url`, `body_hash`와 함수 `people_by_account()`. 함수는 `ontology_sync_issue`가 실행하고 0018부터 `ontology_api`도 실행함 |
 | `migrations/0012_repo_access.sql` | 저장소별 접근 목록 `repo_access`와 표지의 함수. `markings.md`. 이력과 `sql/grants.sql`의 대상이 아님 |
 | `migrations/0013_partitions.sql` | 월 파티션, 보관 기간 설정, 정리 함수. 아래 「월 파티션과 보관 기간」. `keep_history()`와 `attach_history()`도 새로 정의함 |
@@ -182,10 +182,12 @@ SELECT erase_action('proposal:<ID>');   -- 지운 기록의 수. DB 소유자만
 |---|---|---|
 | 객체·링크의 `_history` | `valid_to` | 13개월이 지난 달을 떼어 내고 지움 |
 | `obj_bot_run`, `obj_commit` | `recorded_at`(처음 저장한 시각) | 위와 같음. 이력에는 새 행이 생기지 않음 |
-| `deleted_at`이 있는 객체 표(액션 기록 넷은 뺌) | 위의 둘 말고는 없음 | `deleted_at`에서 90일이 지난 행을 지움. 마지막 상태는 이력에 남음 |
+| `bot_run_span` | `started_at`(실행이 시작한 시각) | 위와 같음 |
+| `deleted_at`이 있는 객체 표(액션 기록 넷은 뺌) | `obj_bot_run`, `obj_commit` 말고는 없음 | `deleted_at`에서 90일이 지난 행을 지움. 마지막 상태는 이력에 남음 |
 
 - 부모 표는 `public`에 있고 이름과 질의는 그대로임. 파티션은 `monthly.<표>_<YYYYMM>`이고 서비스 역할은 바로 읽지 못함
 - 달은 UTC로 나눔. 파티션의 끝이 지금에서 13개월을 뺀 시각보다 늦으면 지우지 않으므로 한 행은 13개월에서 14개월 사이에 지워짐
+- `started_at`은 봇이 보낸 값이라 13개월보다 앞선 시각도 들어옴. 그 span은 기본 파티션에 저장되고 다음 정리에서 지워짐. 그때 만든 `BotRun`은 `recorded_at`을 따라 13개월 남음
 - 보관 기간은 `retention_policy`의 `keep_months`(기본 13)와 `deleted_days`(기본 90). 새 마이그레이션의 `UPDATE`로 바꿈. 정리 함수의 인자로 받지 않으므로 정리 작업의 역할이 기간을 줄여 지울 수 없음
 
 ### 정리 작업
@@ -222,7 +224,7 @@ SELECT erase_action('proposal:<ID>');   -- 지운 기록의 수. DB 소유자만
 
 | 항목 | 이슈 |
 |---|---|
-| 13개월이 지난 액션 기록의 `erase_action`과 연쇄 앞부분의 정리. 5년 보관은 `worm-export.md`의 덤프가 맡음. 본문까지 5년이 필요한지 #2에서 정한 뒤에 함 | #12 |
+| 13개월이 지난 액션 기록의 `erase_action`과 연쇄 앞부분의 정리. 5년 보관은 `worm-export.md`의 덤프가 맡음. 본문까지 5년이 필요한지 #2에서 정한 뒤에 함 | #2 |
 | 지운 `BotRun`과 `Commit`을 가리키는 링크. 링크 표에는 끝난 시각이 없어 월 파티션으로 지울 수 없음 | #15, #18 |
 
 ## 확인
@@ -242,6 +244,7 @@ SELECT erase_action('proposal:<ID>');   -- 지운 기록의 수. DB 소유자만
 | 보관 기간 안의 파티션 거부 | `달_경계`(13개월의 앞뒤 1마이크로초), `기간_안_분리_거부` |
 | 정리 작업이 보관 기간을 줄이지 못함 | `보관_기간_설정` |
 | 액션 기록과 90일이 안 된 객체를 남김 | `지워진_객체`, `되살아난_객체` |
+| 받은 span을 시작한 달로 나누고 13개월이 지난 달만 지움 | `봇_실행_구간` |
 | 기본 파티션에서 옮길 때 행과 이력이 그대로임 | `밀린_기본_파티션`, `있던_행` |
 | `BotRun`, `Commit`의 ID 중복 거부 | `같은_ID` |
 | 긴 조회와 겹쳐도 잠금을 오래 기다리지 않음 | `잠금_대기` |
