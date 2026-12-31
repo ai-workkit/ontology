@@ -228,7 +228,7 @@ bot-approval이 `close_issue`를 누를 때 소유 팀을 찾으려고 읽음. �
 - `approval`은 역할 확인, 이슈와 제안의 조회, 결정의 기록을 함께 부르는 bot-approval의 이름. 서비스 이름 `bot-approval`을 적으면 모르는 호출자라 시작하지 않음
 - 연결 풀은 둘. 질의, 저장된 질의, 제안의 접수, 승인과 실행의 기록, 하루 수가 6개까지, 역할 확인, 방 게시 확인, 이슈, 제안, 리뷰의 조회, `readyz`가 4개까지 씀. 10초짜리 질의가 몰려도 1초 안에 답해야 하는 승인 확인이 연결을 기다리지 않음. 합한 10개는 bot-deploy의 PgBouncer가 `ontology`에 여는 수(`pool_size`)와 같음
 - 정의는 `defs`로 읽음. 검사에 걸리면 시작하지 않음
-- 경로: `POST /v1/authz/role-check`, `POST /v1/authz/room-check`, `POST /v1/query`, `GET /v1/queries/{이름}`(`stored-queries.md`), `GET /v1/issues/{id}`, `GET /v1/reviews/{id}`(`proposals.md` 「리뷰를 숨기기 전의 조회」), `POST /v1/proposals`, `GET /v1/proposals/{id}`, `POST /v1/proposals/{id}/decisions`, `POST /v1/proposals/{id}/executions`, `GET /v1/daily-counts`(`daily-counts.md`), `GET /healthz`, `GET /readyz`. 다른 경로와 메서드는 `http.ServeMux`의 404와 405
+- 경로: `POST /v1/authz/role-check`, `POST /v1/authz/room-check`, `POST /v1/query`, `GET /v1/queries/{이름}`(`stored-queries.md`), `GET /v1/issues/{id}`, `GET /v1/reviews/{id}`(`proposals.md` 「리뷰를 숨기기 전의 조회」), `POST /v1/proposals`, `GET /v1/proposals/{id}`, `GET /v1/proposals/{id}/status`, `POST /v1/proposals/{id}/decisions`, `POST /v1/proposals/{id}/executions`, `GET /v1/daily-counts`(`daily-counts.md`), `GET /healthz`, `GET /readyz`. 다른 경로와 메서드는 `http.ServeMux`의 404와 405
 - `healthz`는 늘 200. `readyz`는 2초 안에 `SELECT row_security_active('public.obj_person')`이 참이면 200, 아니면 503. 둘 다 서명이 없고 본문이 비어 있음
 - 봇 요청자의 Slack 계정은 `ONTOLOGY_SLACK_WORKSPACE`의 것만 받음
 - 서버의 기한: 머리글 10초, 요청 읽기 10초, 응답까지 30초. `SIGTERM`을 받으면 새 연결을 받지 않고 20초까지 하던 요청을 끝냄
@@ -268,4 +268,4 @@ bot-approval이 `close_issue`를 누를 때 소유 팀을 찾으려고 읽음. �
 - `Person`과 이어지지 않은 작성자(봇, 사내에 없는 계정)의 로그인은 `pii`를 통과한 사람도 이 API로 읽지 못함. 필요한 기능이 생기면 `person_accounts()`처럼 표지를 확인하는 함수를 더함
 - PR 제목과 커밋 제목에 사람이 적은 로그인은 가리지 못함. 저장소를 읽을 수 있는 사람이 PR 번호나 커밋 해시로 GitHub에서 작성자를 찾는 것도 막지 못함
 - 정의가 DB보다 새것이면 그 유형의 질의가 503. 마이그레이션을 먼저 적용하는 배포 순서를 지키면 생기지 않음
-- 링크의 속성(`calls_per_h`, `pattern`)과 어느 링크로 닿았는지는 응답에 없음. #34와 #35에서 필요하면 저장된 질의의 응답에 더함
+- 링크의 속성(`calls_per_h`, `pattern`)과 어느 링크로 닿았는지는 응답에 없음. 저장된 질의의 갈래는 갈래의 이름만 줌(`stored-queries.md` 「갈래」). #34에서 필요하면 더함

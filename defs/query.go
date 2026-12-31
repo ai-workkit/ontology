@@ -13,7 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Query는 저장된 질의 하나. Where와 Follow의 {이름}은 Bind가 파라미터의 값으로 바꿈.
+// Query는 저장된 질의 하나. Where, Follow, Branches의 {이름}은 Bind가 파라미터의 값으로 바꿈.
 type Query struct {
 	Name           string        `yaml:"name"`
 	Description    string        `yaml:"description"`
@@ -21,7 +21,8 @@ type Query struct {
 	Type           string        `yaml:"type"`
 	Where          []string      `yaml:"where"`
 	Follow         []QueryStep   `yaml:"follow"`
-	Without        [][]QueryStep `yaml:"without"` // 스키마가 파라미터를 받지 않음
+	Without        [][]QueryStep `yaml:"without"`  // 스키마가 파라미터를 받지 않음
+	Branches       []QueryBranch `yaml:"branches"` // 있으면 Follow, Order, Properties가 없음
 	Order          string        `yaml:"order"`
 	Properties     []string      `yaml:"properties"` // 응답에 넣을 속성
 	MaxObjects     int           `yaml:"max_objects"`
@@ -47,11 +48,33 @@ type QueryStep struct {
 	Without [][]QueryStep `yaml:"without"` // Query.Without의 단계에만 있음
 }
 
+// QueryBranch는 시작 객체에서 퍼진 갈래 하나. Via로 닿은 객체의 합집합임.
+type QueryBranch struct {
+	Name       string     `yaml:"name"`
+	Via        []QueryVia `yaml:"via"`
+	Properties []string   `yaml:"properties"` // 비면 지나가기만 하고 응답에 넣지 않음
+}
+
+type QueryVia struct {
+	QueryStep   `yaml:",inline"`
+	From        string       `yaml:"from"`        // 앞에 적은 갈래. 비면 시작 객체
+	DepthParam  string       `yaml:"depth_param"` // Bind가 이 파라미터의 값을 Depth에 넣음
+	BeforeStart *QueryWindow `yaml:"before_start"`
+}
+
+// QueryWindow는 닿은 객체의 Property가 시작 객체의 Start와 그 Hours 전 사이인지 봄.
+type QueryWindow struct {
+	Property string `yaml:"property"`
+	Start    string `yaml:"start"`
+	Hours    int    `yaml:"hours"`
+}
+
 const queriesDir = "queries"
 
 var (
-	// placeholder는 조건의 값 끝에 하나만 둠. 연산자 앞에 두면 속성을 요청이 고르게 됨.
-	placeholder = regexp.MustCompile(`^[^!=<>{}]+(?:>=|<=|!=|=|>|<)[^{}]*\{([a-z][a-z0-9_]{0,31})\}$`)
+	// placeholder는 조건의 값 끝에 하나나, 값에 들 수 없는 /나 #로 이은 둘을 둠. 연산자 앞에 두면 속성을 요청이 고르게 됨.
+	placeholder     = regexp.MustCompile(`^[^!=<>{}]+(?:>=|<=|!=|=|>|<)[^{}]*\{([a-z][a-z0-9_]{0,31})\}(?:[/#]\{([a-z][a-z0-9_]{0,31})\})?$`)
+	placeholderName = regexp.MustCompile(`\{[^{}]*\}`)
 	// 글자 값은 bot-guard 프록시가 보내는 글자와 같음. 연산자의 글자가 없어 조건의 뜻을 바꾸지 못함.
 	stringValue = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 )
@@ -103,19 +126,34 @@ func (l *loader) queryParams(file string, q Query) {
 				continue
 			}
 			m := placeholder.FindStringSubmatch(c)
-			switch {
-			case m == nil:
-				l.add(file, fmt.Sprintf("%s/%d", at, i), "placeholder", "{이름}은 조건의 값 끝에 하나만 둠")
-			case !declared(m[1]):
-				l.add(file, fmt.Sprintf("%s/%d", at, i), "unknown_param", "params에 없는 이름임: "+m[1])
-			default:
-				delete(unused, m[1])
+			if m == nil {
+				l.add(file, fmt.Sprintf("%s/%d", at, i), "placeholder", "{이름}은 조건의 값 끝에 하나나, /나 #로 이은 둘을 둠")
+				continue
+			}
+			for _, name := range m[1:] {
+				if name != "" && !declared(name) {
+					l.add(file, fmt.Sprintf("%s/%d", at, i), "unknown_param", "params에 없는 이름임: "+name)
+				}
+				delete(unused, name)
 			}
 		}
 	}
 	check("/where", q.Where)
 	for i, step := range q.Follow {
 		check(fmt.Sprintf("/follow/%d/where", i), step.Where)
+	}
+	for i, branch := range q.Branches {
+		for j, via := range branch.Via {
+			at := fmt.Sprintf("/branches/%d/via/%d", i, j)
+			check(at+"/where", via.Where)
+			if via.DepthParam == "" {
+				continue
+			}
+			if !slices.ContainsFunc(q.Params, func(p QueryParam) bool { return p.Name == via.DepthParam && p.Type == "int" && p.Min >= 1 }) {
+				l.add(file, at+"/depth_param", "depth_param", "params에 min이 1 이상인 int로 있어야 함: "+via.DepthParam)
+			}
+			delete(unused, via.DepthParam)
+		}
 	}
 	for _, name := range sortedKeys(unused) {
 		l.add(file, fmt.Sprintf("/params/%d", unused[name]), "unused_param", "어느 조건도 쓰지 않는 파라미터임: "+name)
@@ -147,9 +185,7 @@ func (q Query) Bind(given map[string]string) (Query, error) {
 	fill := func(conditions []string) []string {
 		out := slices.Clone(conditions)
 		for i, c := range out {
-			if before, name, ok := strings.Cut(strings.TrimSuffix(c, "}"), "{"); ok {
-				out[i] = before + values[name]
-			}
+			out[i] = placeholderName.ReplaceAllStringFunc(c, func(name string) string { return values[name[1:len(name)-1]] })
 		}
 		return out
 	}
@@ -157,6 +193,21 @@ func (q Query) Bind(given map[string]string) (Query, error) {
 	q.Follow = slices.Clone(q.Follow)
 	for i := range q.Follow {
 		q.Follow[i].Where = fill(q.Follow[i].Where)
+	}
+	q.Branches = slices.Clone(q.Branches)
+	for i := range q.Branches {
+		via := slices.Clone(q.Branches[i].Via)
+		for j := range via {
+			via[j].Where = fill(via[j].Where)
+			if name := via[j].DepthParam; name != "" {
+				depth, err := strconv.Atoi(values[name])
+				if err != nil {
+					return Query{}, err
+				}
+				via[j].Depth = depth
+			}
+		}
+		q.Branches[i].Via = via
 	}
 	return q, nil
 }
@@ -174,13 +225,13 @@ func (p QueryParam) check(value string) error {
 	return nil
 }
 
-// Sample은 검사를 통과하는 값의 예. 정의가 문장이 되는지 볼 때 씀.
+// Sample은 검사를 통과하는 값의 예. 정의가 문장이 되는지 볼 때 씀. 정수는 가장 큰 값이라 단계 상한을 넘는 정의가 드러남.
 func (q Query) Sample() map[string]string {
 	values := map[string]string{}
 	for _, p := range q.Params {
 		values[p.Name] = "a"
 		if p.Type == "int" {
-			values[p.Name] = strconv.FormatInt(p.Min, 10)
+			values[p.Name] = strconv.FormatInt(p.Max, 10)
 		}
 	}
 	return values

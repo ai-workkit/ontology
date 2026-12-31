@@ -280,6 +280,7 @@ func routes(p pools, s settings, log *slog.Logger) (http.Handler, error) {
 	mux.Handle("POST /v1/proposals/{id}/decisions", api.Decide(recorder, s.keys, log))
 	mux.Handle("POST /v1/proposals/{id}/executions", api.Execute(recorder, s.keys, log))
 	checks := authz.NewDecider(p.checks, s.roles)
+	mux.Handle("GET /v1/proposals/{id}/status", api.ProposalStatus(p.checks, s.keys, log))
 	mux.Handle("GET /v1/proposals/{id}", api.Proposal(p.checks, checks, s.set, s.keys, log))
 	mux.Handle("POST /v1/authz/role-check", api.RoleCheck(checks, s.keys, log))
 	mux.Handle("POST /v1/authz/room-check", api.RoomCheck(authz.NewRoom(checks, s.workspace), s.keys, log))

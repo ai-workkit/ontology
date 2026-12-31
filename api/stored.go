@@ -52,7 +52,24 @@ func (s Stored) plan(q defs.Query, given map[string]string) (plan, error) {
 	a := ask{Type: q.Type, Where: q.Where, Order: q.Order, Limit: q.MaxObjects, Follow: steps(q.Follow), Without: paths(q.Without)}
 	p, err := newPlan(s.set, a, time.Now())
 	p.max, p.properties = q.MaxObjects, q.Properties
+	if q.Branches != nil {
+		p.steps, p.branches = maxBranchSteps, branches(q.Branches)
+	}
 	return p, err
+}
+
+func branches(from []defs.QueryBranch) []branch {
+	var out []branch
+	for _, b := range from {
+		to := branch{name: b.Name, properties: b.Properties}
+		for _, v := range b.Via {
+			f := steps([]defs.QueryStep{v.QueryStep})[0]
+			f.before = v.BeforeStart
+			to.via = append(to.via, via{f, v.From})
+		}
+		out = append(out, to)
+	}
+	return out
 }
 
 func steps(from []defs.QueryStep) []follow {

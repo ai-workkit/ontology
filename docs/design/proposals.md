@@ -6,6 +6,7 @@
 |---|---|---|
 | `POST /v1/proposals` | `propose` 범위의 봇 토큰(wltoken.v1) | 제안을 기록하고 접수시킴. 승인 카드를 돌려줌 |
 | `GET /v1/proposals/{id}` | `approval`의 서명 | 승인할 내용. 형식은 bot-approval `docs/gate-api.md` 「제안 API 응답 형식」 |
+| `GET /v1/proposals/{id}/status` | `bot-runtime`의 서명 | 끝난 제안까지 지금 상태. 내용과 승인자는 주지 않음 |
 | `POST /v1/proposals/{id}/decisions` | `approval`의 서명 | 승인 게이트의 결정 하나를 기록함 |
 | `POST /v1/proposals/{id}/executions` | `guard`나 `publisher`의 서명 | 실행 결과를 기록하고 정의의 `ontology_edits`를 적용함 |
 | `GET /v1/reviews/{id}` | `guard`의 서명 | 게시기가 올린 리뷰의 기록. 아래 「리뷰를 숨기기 전의 조회」 |
@@ -140,6 +141,31 @@
 - 만든 객체는 제안의 표지를 물려받음. `IpBlock`만 늘 `security`(`architecture.md` 「표지」). 제안의 표지를 붙이면 차단 목록을 대조하는 `svc:reconcile-ops`가 읽지 못함
 - 편집이 하나라도 실패하면 실행도 기록하지 않고 503. 같은 결과를 다시 보내면 됨
 - 제안한 때의 정의와 지금 정의의 버전이 다르면 409 `action_changed`. 무엇을 편집할지 알 수 없어 기록하지 않음. 정의를 바꾸는 배포는 그 액션의 끝나지 않은 제안이 없을 때 함
+
+## 런타임이 읽는 상태
+
+`GET /v1/proposals/{id}/status`. 제안을 낸 워크플로가 결과를 기다리며 읽음. 온톨로지가 런타임에 알리지는 않음.
+
+```json
+{"proposal_id": "p-1", "status": "failed", "refusal": "readback_absent", "expires_at": 1800003600,
+ "execution": {"result": "failed", "readback_ok": false, "started_at": 1800000000, "finished_at": 1800000003}}
+```
+
+| `status` | 뜻 | 더 바뀌나 |
+|---|---|---|
+| `pending` | 승인을 기다림 | 바뀜 |
+| `approved` | 승인 문서에 서명함. 실행을 기다림 | 바뀜 |
+| `refused` | 접수 때 거부함. 이유는 `refusal` | 끝 |
+| `rejected` | 승인자가 거절함 | 끝 |
+| `expired` | 기한이 지났다고 기록함 | 끝 |
+| `executed` | 실행에 성공함 | 끝 |
+| `failed` | 서명이나 실행에 실패함. 이유는 `refusal`. `execution`이 없으면 실행 전에 실패한 것임 | 끝 |
+
+- 기록한 상태를 그대로 줌. 만료를 기록하는 쪽이 아직 없어 `expires_at`이 지나도 `pending`이나 `approved`로 남음. 부르는 쪽이 `expires_at`으로 기다림을 끝냄. 기한 전의 결정이 늦게 도착하면 그 뒤에도 상태가 바뀔 수 있음
+- 끝난 제안은 200, 없는 제안과 지워진 제안은 404 `unknown_proposal`. `GET /v1/proposals/{id}`는 전처럼 끝난 제안에도 404
+- 파라미터, 이유, 근거, 요청자, 승인자, `external_ref`는 주지 않음. `external_ref`에는 `edge/203.0.113.0/24`처럼 파라미터의 값이 들 수 있음
+- 어느 봇의 제안인지 보지 않음. 런타임은 모든 봇의 워크플로를 돌림
+- 다시 읽는 간격은 정하지 않음. 503과 연결 실패는 다시 읽음
 
 ## 다시 보내기(승인과 실행)
 

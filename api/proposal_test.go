@@ -134,3 +134,37 @@ func TestProposalRefusesCaller(t *testing.T) {
 		t.Errorf("openapi.yaml의 상태 %v", statuses)
 	}
 }
+
+func TestProposalStatusRefuses(t *testing.T) {
+	keys := queryKeys(t)
+	keys["guard"], keys["bot-record"] = []reqauth.Key{testKey(t, "0f")}, []reqauth.Key{testKey(t, "0b")}
+	mux := http.NewServeMux()
+	mux.Handle("GET /v1/proposals/{id}/status", ProposalStatus(nil, keys, slog.New(slog.DiscardHandler)))
+	for name, c := range map[string]struct {
+		id, caller, key, body string
+		status                int
+		want                  string
+	}{
+		"서명이 틀림":      {"p-1", statusReader, "0d", "", 401, `{"code":"unauthorized"}`},
+		"승인 게이트":      {"p-1", "approval", "0d", "", 403, `{"code":"wrong_caller"}`},
+		"실행기":         {"p-1", "guard", "0f", "", 403, `{"code":"wrong_caller"}`},
+		"기록 저장소":      {"p-1", "bot-record", "0b", "", 403, `{"code":"wrong_caller"}`},
+		"모르는 글자":      {"a%2Fb", statusReader, "0a", "", 404, `{"code":"unknown_proposal"}`},
+		"4KiB를 넘는 본문": {"p-1", statusReader, "0a", strings.Repeat(" ", 4<<10+1), 413, `{"code":"too_large"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "/v1/proposals/"+c.id+"/status", strings.NewReader(c.body))
+			reqauth.Sign(r, []byte(c.body), c.caller, testKey(t, c.key), time.Now())
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			if w.Code != c.status || w.Body.String() != c.want {
+				t.Errorf("응답 %d %s, 기대값 %d %s", w.Code, w.Body, c.status, c.want)
+			}
+		})
+	}
+	// 200과 503은 DB가 있어야 해 TestProposalsPostgres가 봄
+	statuses, _ := documentedQuery(t, "/v1/proposals/{id}/status", "get")
+	if want := map[int]bool{200: true, 401: true, 403: true, 404: true, 413: true, 503: true}; !maps.Equal(statuses, want) {
+		t.Errorf("openapi.yaml의 상태 %v", statuses)
+	}
+}
