@@ -6,8 +6,8 @@ github.com/ai-workkit/bot-approval v0.0.0-20261229180802-b26a1f3875db h1:Ewrk8P1
 github.com/ai-workkit/bot-approval v0.0.0-20261229180802-b26a1f3875db/go.mod h1:Tjf/SVr6RDzcrTHKLmejeOeFYg1qlXqKvhG8FA0CSUU=
 github.com/ai-workkit/bot-record v0.1.2-0.20261229172504-e123192000be h1:4aDA5FqLWtfslmk95b2PRNJJlNCpJkvIoHvWGYTdymE=
 github.com/ai-workkit/bot-record v0.1.2-0.20261229172504-e123192000be/go.mod h1:qD2gWExuFjFYEJiEhJE+54UbGb5voim3OHB+cvO06Iw=
-github.com/ai-workkit/ops-board v0.0.0-20261229174843-b499e8f904d3 h1:S4dBYxYlJe1lcHcHEvVNdEQwbazujfMbsPRL+dwQQ1k=
-github.com/ai-workkit/ops-board v0.0.0-20261229174843-b499e8f904d3/go.mod h1:BNZtCQu1j25FkObGzAoVeZCqLNJxOSUchUxiDGq4uvk=
+github.com/ai-workkit/ops-board v0.0.0-20261231182452-a4c531c548ab h1:aZYi21F1AUYIiTYpmJzsGaz7/bG8AoJn1PW+2IW3dYE=
+github.com/ai-workkit/ops-board v0.0.0-20261231182452-a4c531c548ab/go.mod h1:5QVVMXFqKAbzbEEgScsNc4domVFsL4q1QpH+Z8VhlR8=
 github.com/aws/aws-sdk-go-v2 v1.51.2 h1:qctFgj+9zkrTcCOqHm5ZlrXToyVXLPUYF2uFSO4ZGfY=
 github.com/aws/aws-sdk-go-v2 v1.51.2/go.mod h1:w2QxbADxvPZZyTa2RUgI+/pPbAHdp6q9fi5tDcNVIEE=
 github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.2 h1:bv5wiQvwL27c/gdQIVi7XKQdX/Vc2XPJvlX468e9LAQ=

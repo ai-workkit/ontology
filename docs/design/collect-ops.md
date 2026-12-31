@@ -39,7 +39,8 @@
 ## ops-board의 알림
 
 - ops-board는 Alertmanager를 거치지 않고 자기 알림을 `alerts.db`(SQLite)에 둠. 음소거와 차단 제안이 이 알림을 근거로 적으므로, 객체가 없으면 온톨로지가 제안을 400으로 거부함
-- 이벤트를 내지 않아 이벤트 수집기에는 없고 `reconcile-ops`와 `reconcile`이 읽음. 파일은 ops-board의 `alert.OpenReadOnly`로 읽기 전용으로 엶. 없는 파일과 스키마 버전이 다른 파일은 거부함
+- 이벤트를 내지 않아 이벤트 수집기에는 없고 `reconcile-ops`와 `reconcile`이 읽음. 파일은 ops-board의 `alert.OpenReadOnly`로 읽기 전용으로 엶. 없는 파일과 읽을 줄 모르는 스키마 버전의 파일은 거부함. 지금 판은 3단계와 4단계를 읽음
+- ops-board의 스키마가 올라가면 이 수집기를 먼저 올림. ops-board의 쓰는 명령이 한 번 돌면 파일이 새 단계로 바뀌어 옛 수집기는 열지 못함
 
 | 객체 ID | 뜻 | 제안에서 쓰는 곳 |
 |---|---|---|
