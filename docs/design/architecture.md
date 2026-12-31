@@ -52,7 +52,7 @@ ops-board 집계(DDSketch 시간 창) ──────┘                     
 |---|---|---|---|
 | 온톨로지 API | 없음 | DB `ontology_api` 역할, OpenSearch 읽기 | 3개 이상, 영역 2곳 이상 |
 | 수집기 | Temporal에 | 출처별 읽기 전용 자격(GitHub App 읽기 권한 설치, Jira 읽기 계정), DB 출처별 쓰기 역할 | 워커 2개 이상 |
-| 색인기 | 아웃박스 커서 | DB 아웃박스 읽기, OpenSearch 쓰기 | 2개(선점 잠금) |
+| 색인기 | 없음. 아웃박스에 남은 행이 할 일(`docs/design/search.md`) | DB 아웃박스 읽기, OpenSearch 쓰기 | 2개(선점 잠금) |
 | 파생 속성 작업 | Temporal 예약 | DB 파생 표 쓰기 | 워커 공유 |
 | 마이그레이션 Job | 없음 | DB `ontology_migrator`(DDL) | 배포마다 1회 |
 
@@ -84,7 +84,7 @@ ops-board 집계(DDSketch 시간 창) ──────┘                     
 - 이력 표: 객체·링크 표마다 `_history`(유효 시작·끝 시각). 트리거로 추가만 한다. 제안이 만들어진 시각의 객체 상태를 다시 볼 수 있다. 모양과 질의는 `docs/design/object-store.md`에 있다
 - 액션 기록: `obj_proposal`, `obj_approval`, `obj_execution`, `obj_outcome`, `proposal_event`. 상태 바뀜은 `proposal_event` 행 추가로만 한다. API 역할에는 이 표들의 `UPDATE`, `DELETE` 권한을 주지 않는다. 기록마다 `action_log`에 앞 행의 해시를 넣은 행이 하나 생기고 복구 연습 때 연쇄를 확인한다. 형식은 `docs/design/object-store.md` 「액션 기록의 연쇄」에 있다
 - 큰 표(BotRun, Commit, `_history`)는 월 단위 파티션. 나누는 기준과 정리 작업은 `docs/design/object-store.md` 「월 파티션과 보관 기간」에 있다
-- 아웃박스: 객체 변경과 같은 트랜잭션에 `outbox` 행을 넣고 색인기가 읽는다
+- 아웃박스: 객체 변경과 같은 트랜잭션에서 트리거가 `search_outbox`에 적고 색인기가 읽는다(`docs/design/search.md`)
 
 ### DB 역할
 
@@ -92,7 +92,7 @@ ops-board 집계(DDSketch 시간 창) ──────┘                     
 |---|---|
 | `ontology_api` | 객체·링크 표를 RLS가 거른 만큼 읽기(가림 열은 뺌), 이력과 가림 열은 함수로 읽기, 쓰는 쪽이 `action`인 열과 링크 쓰기, 액션 기록 표(`obj_proposal`, `obj_approval`, `obj_execution`, `obj_outcome`, `proposal_event`) `INSERT`만. `obj_proposal.status`와 연쇄 표(`action_log`, `action_log_head`, `action_ref`)는 DB의 트리거만 쓴다 |
 | `ontology_sync_<출처>` | 그 출처가 쓰는 표와 열에만 `INSERT`, `UPDATE`(열 단위 `GRANT`). 링크는 `DELETE`까지 |
-| `ontology_derive` | 파생 속성 열만. 보관 기간이 지난 것을 지우는 정리 함수의 `EXECUTE` |
+| `ontology_derive` | 파생 속성 열만. 보관 기간이 지난 것을 지우는 정리 함수의 `EXECUTE`. 검색 아웃박스 읽기와 지우기 |
 | `ontology_migrator` | DDL. 배포 Job만 사용. 실제 역할은 DB 소유자 `ontology`(bot-deploy `docs/design/roles.md`) |
 | `ontology_analyst` | 읽기 복제본에서 표지가 없는 객체와 그 링크만 읽기. 가림 열과 이력은 못 읽음. 로그인 하나를 여럿이 써서 사람마다의 표지를 적용할 수 없음 |
 | 비상 관리자 | 시간 제한 승인 뒤 발급, 세션 기록 |

@@ -31,6 +31,8 @@
 | `migrations/0032_threads.sql` | `Thread`의 `last_at`, `answered`와 방의 구성원 목록 `channel_access`, `channel:` 표지. `collect-slack.md`. `channel_access`는 이력과 `sql/grants.sql`의 대상이 아님 |
 | `migrations/0033_grants.sql` | `Thread`의 새 열의 권한 |
 | `sql/grants.sql` | 지금 정의의 권한과 행 보안의 정책 전체. PR에서 권한의 차이를 읽는 자리 |
+| `migrations/0036_search_outbox.sql` | 검색 색인에 반영할 객체의 표 `search_outbox`와 색인하는 유형의 트리거. `search.md` |
+| `migrations/0037_search_grants.sql` | 색인기(`ontology_derive`)가 아웃박스를 읽고 지우는 권한 |
 | `store/objects.go`, `cmd/grants-gen` | 정의에서 `sql/grants.sql`을 만듦 |
 | `actionlog/`, `cmd/action-log` | 연쇄를 검사하는 패키지와 명령 |
 | `worm/` | 연쇄의 일일 내보내기와 본문 백업. `worm-export.md` |
@@ -95,6 +97,7 @@ SELECT (jsonb_populate_record(NULL::obj_repo, state)).* FROM object_history('obj
 | `ontology_analyst` | 표지가 없는 객체와 그 링크. 가림 열, 이력, `proposal_event`는 못 읽음 |
 
 - `action`을 `ontology_api`로 정한 이유: 액션 결과를 쓰는 역할이 따로 없고, 제안과 실행 결과가 모두 온톨로지 API로 들어옴
+- `search_outbox`는 색인기가 쓰는 `ontology_derive`만 읽음. 반영한 행을 지우고, 거부된 행의 `attempts`와 `due_at`을 고침. 넣는 것은 트리거뿐임
 
 ## 액션 기록의 연쇄
 
@@ -150,7 +153,7 @@ SELECT erase_action('proposal:<ID>');   -- 지운 기록의 수. DB 소유자만
 - 제안을 주면 딸린 사건, 승인, 실행, 판정까지 지움. 다른 기록의 ID를 주면 그 기록만 지움
 - 사건 하나만 지우면 그 제안은 `status_mismatch`로 남음. 사건은 제안째로 지움
 - 지우는 것: 본문, 그 이력, 기록에서 나가는 링크와 그 이력, `action_ref`. 연쇄에는 `erase` 행이 더해짐
-- 액션이 만든 객체의 속성(`IpBlock.reason` 등), 검색 색인, 시점 복구 백업의 복사본은 지우지 못함
+- 액션이 만든 객체의 속성(`IpBlock.reason` 등), 시점 복구 백업의 복사본은 지우지 못함. 검색 색인에는 액션 기록과 `IpBlock`, `Mute`를 넣지 않음(`search.md`)
 - 본문 백업의 복사본은 이어서 `action-log backup`을 실행해 지움(`worm-export.md` 「삭제 요청」)
 
 ### 검사
