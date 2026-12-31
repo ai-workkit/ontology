@@ -19,7 +19,7 @@ import (
 
 func recordKeys(t *testing.T) map[string][]reqauth.Key {
 	t.Helper()
-	return map[string][]reqauth.Key{"approval": {testKey(t, "01")}, "guard": {testKey(t, "02")}, "publisher": {testKey(t, "03")}}
+	return map[string][]reqauth.Key{"approval": {testKey(t, "01")}, "bot-runtime": {testKey(t, "04")}, "guard": {testKey(t, "02")}, "publisher": {testKey(t, "03")}}
 }
 
 // save는 기록 하나를 보낸 응답.

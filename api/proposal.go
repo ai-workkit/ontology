@@ -25,6 +25,7 @@ const (
 	maxProposalBody = 4 << 10 // 본문은 없어도 서명이 본문을 덮어 읽음
 	proposalTimeout = time.Second
 	proposalReader  = "approval"
+	statusReader    = "bot-runtime"
 )
 
 var proposalID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
@@ -138,6 +139,32 @@ func Proposal(db *pgxpool.Pool, subjects Subjects, set defs.Set, keys map[string
 			refuse(w, http.StatusServiceUnavailable, "proposal_unavailable")
 		default:
 			reply(w, http.StatusOK, out)
+		}
+	})
+}
+
+// ProposalStatus는 GET /v1/proposals/{id}/status. 런타임이 끝난 제안까지 상태만 읽음.
+func ProposalStatus(db *pgxpool.Pool, keys map[string][]reqauth.Key, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := signedBody(w, r, keys, statusReader, maxProposalBody); !ok {
+			return
+		}
+		id := r.PathValue("id")
+		if !proposalID.MatchString(id) {
+			refuse(w, http.StatusNotFound, "unknown_proposal")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), proposalTimeout)
+		defer cancel()
+		state, err := proposals.ReadState(ctx, db, id)
+		switch {
+		case errors.Is(err, proposals.ErrNotFound):
+			refuse(w, http.StatusNotFound, "unknown_proposal")
+		case err != nil:
+			log.ErrorContext(ctx, "제안의 상태를 읽지 못함", "error", err)
+			refuse(w, http.StatusServiceUnavailable, "proposal_unavailable")
+		default:
+			reply(w, http.StatusOK, state)
 		}
 	})
 }
