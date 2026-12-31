@@ -6,6 +6,7 @@
 | 유형 | 수집기 | 지금 있는 어댑터 |
 |---|---|---|
 | `Alert` | `alert` | `Alertmanager`: Prometheus Alertmanager API v2 |
+| `Alert` | 없음. 재대조만 씀 | `OpsBoard`: ops-board의 알림 저장소(`alerts.db`) |
 | `Incident` | `incident` | `File[Incident]`: JSON 파일을 읽는 로컬용 가짜 출처 |
 | `Deploy` | `deploy` | `File[Deploy]`: 위와 같음 |
 | `IpBlock` | 없음. 액션이 쓰고 재대조가 표시함 | `Blocklist`: bot-guard의 차단 목록 파일 |
@@ -34,6 +35,25 @@
 - 라벨에서 읽는 값: `alertname`은 `rule`, `severity`는 `severity`, `service`는 `alert_on`의 `service:<이름>`. `method`와 `route`가 함께 있으면 `alert_on`은 `endpoint:<서비스>/<메서드> <라우트>`
 - `reactions`와 `noise_votes`는 Alertmanager에 없는 값이라 비워 둠
 - `security` 표지는 `ALERTMANAGER_SECURITY_MATCHER`에 맞는 알림에 붙음. 매처가 비어 있으면 수집기가 시작하지 않음
+
+## ops-board의 알림
+
+- ops-board는 Alertmanager를 거치지 않고 자기 알림을 `alerts.db`(SQLite)에 둠. 음소거와 차단 제안이 이 알림을 근거로 적으므로, 객체가 없으면 온톨로지가 제안을 400으로 거부함
+- 이벤트를 내지 않아 이벤트 수집기에는 없고 `reconcile-ops`와 `reconcile`이 읽음. 파일은 ops-board의 `alert.OpenReadOnly`로 읽기 전용으로 엶. 없는 파일과 스키마 버전이 다른 파일은 거부함
+
+| 객체 ID | 뜻 | 제안에서 쓰는 곳 |
+|---|---|---|
+| `alert:<지문>` | 그 알림의 마지막 발생. 다시 울리면 새 발생의 값으로 바뀜 | `params`의 `alert`, `evidence` |
+| `alert:<지문>/<발생 번호>` | 발생 하나 | `evidence_refs` |
+
+- 발생 하나가 객체 둘이 되므로 `Alert`를 셀 때 마지막 발생이 두 번 세어짐. `source_system`이 `ops-board`이고 ID에 `/`가 없는 것을 뺌
+- 속성: 규칙 ID는 `rule`, 서비스는 `alert_on`의 `service:<이름>`. 표는 `reactions`의 `{"needed": <수>, "not_needed": <수>}`와 `noise_votes`(「안 봐도 됐음」의 수)로 옮김. 표를 낸 사람과 대상(차단에서는 IP 대역)은 옮기지 않음
+- `source_version`은 울림, 심각도 상향, 해소 가운데 마지막 시각. 표는 버전을 올리지 않지만 나중에 읽은 값이 남음(`collector.md` 「쓰기 규칙」). 해소한 지 7일이 지난 발생의 표는 읽지 않음
+- ops-board는 발생을 지우지 않음. 저장된 알림이 파일에 없으면 다른 파일을 읽은 것으로 보고 지우지 않고 실패함
+- Alertmanager의 알림과는 `source_system`으로 나눔. 재대조는 자기 도구에서 읽은 객체만 봄. 나누지 않으면 Alertmanager가 모르는 ops-board의 알림을 해소로 적음
+- 제안보다 먼저 들어와 있어야 함. ops-board의 `burn`이나 `propose` 뒤, 제출하기 전에 `OPSBOARD_*`와 `ONTOLOGY_DATABASE_URL`만 주고 `reconcile-ops`를 한 번 실행함. `reconcile`의 주기는 15분이라 그것만으로는 늦음
+- `security` 표지를 붙인 알림을 근거로 쓰려면 제안하는 봇의 소유 팀이나 요청자가 그 표지를 통과해야 함(`authz.md` 「봇이 읽을 때」). 아니면 객체가 있어도 400임
+- 파일은 `0600`이고 WAL이라, ops-board와 같은 기계에서 같은 계정으로 읽고 폴더에 쓸 수 있어야 함. 그 계정이 `ontology_sync` 접속도 갖게 됨. 나누려면 ops-board가 표를 낸 사람을 뺀 파일을 따로 내보내야 함
 
 ## 재대조
 
@@ -86,6 +106,8 @@ go run ./cmd/collector reconcile-ops
 | `ALERTMANAGER_URL` | `/api/v2` 앞까지의 주소 |
 | `ALERTMANAGER_TOKEN_FILE` | Bearer 토큰 파일. 비면 인증 없이 부름. 토큰은 `https`나 loopback 주소로만 보냄 |
 | `ALERTMANAGER_SECURITY_MATCHER` | `security` 표지를 붙일 알림의 `<라벨>=<값>`. 필수 |
+| `OPSBOARD_ALERTS_DB` | ops-board의 `--alerts-db` 파일. `reconcile-ops`와 `reconcile`만 읽음 |
+| `OPSBOARD_SECURITY_MATCHER` | `security` 표지를 붙일 알림의 `<라벨>=<값>`. 라벨은 `alertname`(규칙 ID), `subject`, `severity`, `service`. `OPSBOARD_ALERTS_DB`가 있으면 필수 |
 | `INCIDENT_FILE`, `DEPLOY_FILE` | 가짜 출처의 JSON 배열 파일. 필드는 `ops.Incident`, `ops.Deploy`의 json 이름. `markings`가 없는 객체는 거부됨 |
 | `GATEWAY_BLOCKLISTS` | `<게이트웨이 이름>=<파일>`을 쉼표로 이음. `reconcile-ops`와 `reconcile`만 읽음 |
 | `ONTOLOGY_API_DATABASE_URL` | `ontology_api`로 접속하는 주소. `GATEWAY_BLOCKLISTS`가 있을 때만 |
@@ -115,6 +137,8 @@ go run ./cmd/collector reconcile-ops
 | 읽지 못한 알림 목록을 해소로 보지 않음 | `TestAlertmanager_FailureIsNotEmpty` |
 | 해소를 삭제로 적지 않고 해소 시각을 유지 | `알림_해소` |
 | 일부만 온 목록으로 지우지 않음 | `재대조` |
+| 두 알림 도구가 서로의 알림을 해소하지 않음 | `ops-board의_알림` |
+| 다른 ops-board 저장소를 읽어도 지우지 않음 | `TestOpsBoard_MissingIsNotGone`, `ops-board의_알림` |
 
 한글 이름만 적은 것은 `collect/ops/postgres_test.go`의 `TestPostgres` 아래에 있음. `testdata/`의 Alertmanager 응답은 0.35.1에서 받아 주소만 바꿈.
 

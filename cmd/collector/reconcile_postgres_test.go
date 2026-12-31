@@ -8,6 +8,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -21,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ai-workkit/ops-board/alert"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/testsuite"
 
@@ -68,6 +70,14 @@ func TestReconcileJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	board, err := alert.Open(t.Context(), filepath.Join(dir, "alerts.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(board.Observe(t.Context(), []alert.Signal{{RuleID: "slo-burn", RuleVersion: "1", Subject: "api", State: alert.Firing, Severity: alert.Page, Code: "burn"}}, time.Now()),
+		board.Close()); err != nil {
+		t.Fatal(err)
+	}
 	const updated = `"updated_at": "2026-12-24T00:00:00Z", "markings": []`
 	setOps(t, map[string]string{
 		"ONTOLOGY_DATABASE_URL": database("ontology_sync"), "ONTOLOGY_API_DATABASE_URL": database("ontology_api"),
@@ -75,6 +85,7 @@ func TestReconcileJobs(t *testing.T) {
 		"INCIDENT_FILE":      file("incident.json", `[{"id": "1", `+updated+`}]`),
 		"DEPLOY_FILE":        file("deploy.json", `[{"id": "1", `+updated+`}, {"id": "2", `+updated+`}]`),
 		"GATEWAY_BLOCKLISTS": "edge-1=" + file("blocks.json", `{"version": 1, "entries": []}`),
+		"OPSBOARD_ALERTS_DB": filepath.Join(dir, "alerts.db"), "OPSBOARD_SECURITY_MATCHER": "alertname=block-abuse",
 	})
 	for name, value := range map[string]string{
 		"GITHUB_APP_ID": "1", "GITHUB_APP_INSTALLATION_ID": "2",
@@ -97,7 +108,7 @@ func TestReconcileJobs(t *testing.T) {
 		if job.Source == "github" { // 실제 api.github.com을 부름
 			continue
 		}
-		want := map[string]reconcile.Report{"Issue": {Listed: 1, Drift: 1}, "Incident": {Drift: 1}, "Deploy": {Drift: 2}, "IpBlock": {Drift: 1}}[job.Type]
+		want := map[string]reconcile.Report{"issue": {Listed: 1, Drift: 1}, "incident": {Drift: 1}, "deploy": {Drift: 2}, "gateway:edge-1": {Drift: 1}, "opsboard": {Drift: 2}}[job.Source]
 		if got, err := job.Run(t.Context()); err != nil || got != want {
 			t.Errorf("%s: %+v, %v, 기대값 %+v", job.ID(), got, err, want)
 		}
@@ -109,7 +120,7 @@ func TestReconcileJobs(t *testing.T) {
 	}
 	slices.Sort(ids)
 	if want := []string{"alert-Alert", "deploy-Deploy", "gateway:edge-1-IpBlock", "github-CheckRun", "github-Commit", "github-PullRequest", "github-Repo",
-		"incident-Incident", "issue-Issue"}; !slices.Equal(ids, want) {
+		"incident-Incident", "issue-Issue", "opsboard-Alert"}; !slices.Equal(ids, want) {
 		t.Errorf("재대조 %q, 기대값 %q", ids, want)
 	}
 }

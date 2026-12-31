@@ -14,7 +14,7 @@ const missing = "/없는/파일.json"
 func setOps(t *testing.T, env map[string]string) {
 	t.Helper()
 	for _, name := range []string{"ALERTMANAGER_URL", "ALERTMANAGER_TOKEN_FILE", "ALERTMANAGER_SECURITY_MATCHER", "INCIDENT_FILE", "DEPLOY_FILE",
-		"GATEWAY_BLOCKLISTS", "ONTOLOGY_DATABASE_URL", "ONTOLOGY_API_DATABASE_URL"} {
+		"OPSBOARD_ALERTS_DB", "OPSBOARD_SECURITY_MATCHER", "GATEWAY_BLOCKLISTS", "ONTOLOGY_DATABASE_URL", "ONTOLOGY_API_DATABASE_URL"} {
 		t.Setenv(name, env[name])
 	}
 }
@@ -36,6 +36,25 @@ func TestOpsSources(t *testing.T) {
 	}
 	if _, err := built["alert"](t.Context()); err == nil || !strings.Contains(err.Error(), "보안 알림의 매처") {
 		t.Errorf("매처 없는 알림 수집기: %v", err)
+	}
+}
+
+// ops-board는 이벤트를 내지 않으므로 이벤트 수집기에 넣지 않음. 넣으면 alert 수집기가 둘이 됨.
+func TestReconciledSources_OpsBoard(t *testing.T) {
+	setOps(t, map[string]string{"OPSBOARD_ALERTS_DB": missing})
+	if got := opsSources(); len(got) > 0 {
+		t.Errorf("이벤트 수집기 %v", got)
+	}
+	built := reconciledSources()
+	if got := slices.Sorted(maps.Keys(built)); !slices.Equal(got, []string{"opsboard"}) {
+		t.Fatalf("재대조 %v", got)
+	}
+	if _, err := built["opsboard"](t.Context()); err == nil || !strings.Contains(err.Error(), "보안 알림의 매처") {
+		t.Errorf("매처 없는 ops-board: %v", err)
+	}
+	t.Setenv("OPSBOARD_SECURITY_MATCHER", "alertname=block-abuse")
+	if source, err := built["opsboard"](t.Context()); err != nil || source.Name() != "alert" {
+		t.Errorf("%v, %v", source, err)
 	}
 }
 

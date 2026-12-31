@@ -86,8 +86,8 @@ func reconcileJobs(ctx context.Context, log *slog.Logger) ([]reconcile.Job, erro
 		return reconcile.Report{Listed: report.Listed, Drift: report.Drift, Invalid: report.Invalid}, err
 	}})
 
-	types := map[string]string{"alert": "Alert", "deploy": "Deploy", "incident": "Incident"}
-	configured := opsSources()
+	types := map[string]string{"alert": "Alert", "deploy": "Deploy", "incident": "Incident", "opsboard": "Alert"}
+	configured := reconciledSources()
 	for _, name := range slices.Sorted(maps.Keys(configured)) {
 		tool, err := configured[name](ctx)
 		if err != nil {

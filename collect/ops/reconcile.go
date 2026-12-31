@@ -55,11 +55,11 @@ func Reconcile(ctx context.Context, store *core.Store, db *pgxpool.Pool, s *Sour
 	return drift, errors.Join(failed...)
 }
 
-// stored는 끝나지 않았거나 since 뒤에 바뀐, 지워지지 않은 객체의 ID.
+// stored는 이 도구에서 읽은 객체 가운데 끝나지 않았거나 since 뒤에 바뀐, 지워지지 않은 객체의 ID.
 func (s *Source) stored(ctx context.Context, db *pgxpool.Pool, since time.Time) (ids []string, err error) {
 	err = asSource(ctx, db, s.name, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id FROM obj_%s WHERE deleted_at IS NULL AND starts_with(id, $1)
-			AND (%s IS NULL OR source_version::timestamptz >= $2) ORDER BY id`, s.name, s.open), s.prefix, since)
+		rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id FROM obj_%s WHERE deleted_at IS NULL AND starts_with(id, $1) AND source_system = $3
+			AND (%s IS NULL OR source_version::timestamptz >= $2) ORDER BY id`, s.name, s.open), s.prefix, since, s.system)
 		if err != nil {
 			return err
 		}

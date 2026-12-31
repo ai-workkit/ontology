@@ -28,6 +28,7 @@ type Tool interface {
 // Source는 도구 하나를 읽는 core.Source.
 type Source struct {
 	name, kind, prefix string
+	system             string        // 객체의 source_system. 같은 유형을 쓰는 다른 도구의 객체는 재대조하지 않음
 	open               string        // 끝나지 않은 객체에서 비어 있는 열
 	window             time.Duration // 끝난 객체도 이 기간 안에 바뀌었으면 재대조함
 	tool               Tool
@@ -38,18 +39,18 @@ const recent = 7 * 24 * time.Hour
 
 // Alerts는 Alert 수집기. 알림 관리자는 해소된 알림을 목록에서 빼므로 없는 알림을 해소로 적음. db는 ontology_sync로 접속한 풀.
 func Alerts(tool Tool, db *pgxpool.Pool) *Source {
-	return &Source{name: "alert", kind: "Alert", prefix: "alert:", open: "resolved_at", tool: tool,
+	return &Source{name: "alert", system: "alertmanager", kind: "Alert", prefix: "alert:", open: "resolved_at", tool: tool,
 		resolved: func(ctx context.Context, ref core.Ref) (core.Snapshot, error) { return resolvedAlert(ctx, db, ref) }}
 }
 
 // Incidents는 Incident 수집기.
 func Incidents(tool Tool) *Source {
-	return &Source{name: "incident", kind: "Incident", prefix: "incident:", open: "resolved_at", window: recent, tool: tool}
+	return &Source{name: "incident", system: "incident", kind: "Incident", prefix: "incident:", open: "resolved_at", window: recent, tool: tool}
 }
 
 // Deploys는 Deploy 수집기.
 func Deploys(tool Tool) *Source {
-	return &Source{name: "deploy", kind: "Deploy", prefix: "deploy:", open: "finished_at", window: recent, tool: tool}
+	return &Source{name: "deploy", system: "deploy", kind: "Deploy", prefix: "deploy:", open: "finished_at", window: recent, tool: tool}
 }
 
 func (s *Source) Name() string { return s.name }

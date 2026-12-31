@@ -53,6 +53,21 @@ func opsSources() map[string]func(context.Context) (*ops.Source, error) {
 	return set
 }
 
+// reconciledSources는 재대조할 출처. 이벤트를 내지 않는 ops-board는 여기에만 있음.
+func reconciledSources() map[string]func(context.Context) (*ops.Source, error) {
+	set := opsSources()
+	if path := os.Getenv("OPSBOARD_ALERTS_DB"); path != "" {
+		set["opsboard"] = func(context.Context) (*ops.Source, error) {
+			tool, err := ops.NewOpsBoard(path, os.Getenv("OPSBOARD_SECURITY_MATCHER"))
+			if err != nil {
+				return nil, err
+			}
+			return ops.OpsBoardAlerts(tool), nil
+		}
+	}
+	return set
+}
+
 // gateways는 GATEWAY_BLOCKLISTS의 `<이름>=<파일>` 목록. 쉼표로 나눔.
 func gateways() (list []ops.Gateway, err error) {
 	value := os.Getenv("GATEWAY_BLOCKLISTS")
@@ -84,7 +99,7 @@ func runReconcileOps(ctx context.Context, args []string, stderr io.Writer) int {
 // reconcileOps는 설정된 운영 출처를 한 번씩 재대조함. 하나가 실패해도 나머지를 계속함.
 func reconcileOps(ctx context.Context, stderr io.Writer) error {
 	log := slog.New(slog.NewJSONHandler(stderr, nil))
-	built := opsSources()
+	built := reconciledSources()
 	lists, err := gateways()
 	if err != nil {
 		return err

@@ -19,6 +19,7 @@ go run ./cmd/collector reconcile   # 예약을 만들고 계속 실행
 | `github` | `PullRequest`, `CheckRun` | 1시간 | 아래 「GitHub」 |
 | `issue` | `Issue` | 1시간 | `collect-issue.md` 「재대조」 |
 | `alert` | `Alert` | 15분 | `collect-ops.md` 「재대조」 |
+| `opsboard` | `Alert` | 15분 | `collect-ops.md` 「ops-board의 알림」 |
 | `incident`, `deploy` | `Incident`, `Deploy` | 1시간 | 같음 |
 | `gateway:<이름>` | `IpBlock` | 15분 | `collect-ops.md` 「게이트웨이의 차단 목록」 |
 
@@ -102,7 +103,7 @@ go run ./cmd/collector reconcile   # 예약을 만들고 계속 실행
 |---|---|
 | `ONTOLOGY_DATABASE_URL`, `TEMPORAL_*`, `GITHUB_APP_*` | `collector.md` 「설정」과 같음. `INBOX_DATABASE_URL`은 쓰지 않음 |
 | `ISSUE_*` | `collect-issue.md` 「설정」 |
-| `ALERTMANAGER_*`, `INCIDENT_FILE`, `DEPLOY_FILE`, `GATEWAY_BLOCKLISTS`, `ONTOLOGY_API_DATABASE_URL` | `collect-ops.md` 「설정」 |
+| `ALERTMANAGER_*`, `OPSBOARD_*`, `INCIDENT_FILE`, `DEPLOY_FILE`, `GATEWAY_BLOCKLISTS`, `ONTOLOGY_API_DATABASE_URL` | `collect-ops.md` 「설정」 |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | 지표를 받을 OTLP/HTTP 주소. 비면 경고 로그를 남기고 지표를 보내지 않음. `OTEL_EXPORTER_OTLP_*`의 나머지는 [OTel 명세](https://opentelemetry.io/docs/specs/otel/protocol/exporter/)와 같음 |
 | `OTEL_SERVICE_NAME` | 비면 `ontology-reconcile` |
 

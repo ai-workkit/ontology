@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ai-workkit/ops-board/alert"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.temporal.io/sdk/client"
@@ -39,6 +40,7 @@ func TestPostgres(t *testing.T) {
 	store := core.NewStore(db)
 	t.Run("알림_해소", func(t *testing.T) { testResolved(t, store, db) })
 	t.Run("재대조", func(t *testing.T) { testReconcile(t, store, db) })
+	t.Run("ops-board의_알림", func(t *testing.T) { testOpsBoard(t, store, db) })
 	t.Run("게이트웨이", func(t *testing.T) {
 		testMarkBlocks(t, connect(t, "ontology_api", pgtest.Database), connect(t, "", pgtest.Database))
 	})
@@ -171,6 +173,60 @@ func testResolved(t *testing.T, store *core.Store, db *pgxpool.Pool) {
 	sync("b/1", core.Skipped)
 	wantRows(t, "울리는 동안 읽지 못한 알림", "SELECT id FROM obj_alert WHERE id LIKE 'alert:b/%' AND deleted_at IS NULL")
 	wantRows(t, "울리는 동안 읽지 못한 알림의 삭제 표시", "SELECT markings::text FROM obj_alert WHERE id LIKE 'alert:b/%'", "{tombstone}")
+}
+
+// 알림 관리자와 ops-board가 같은 유형을 써도 서로의 알림을 해소하거나 지우지 않음.
+func testOpsBoard(t *testing.T, store *core.Store, db *pgxpool.Pool) {
+	// 앞 테스트가 남긴 울리는 알림을 먼저 해소함
+	if _, err := Reconcile(t.Context(), store, db, Alerts(&fake{}, db)); err != nil {
+		t.Fatal(err)
+	}
+	b := newBoard(t)
+	fired := time.Now().Add(-time.Hour).Truncate(time.Second)
+	other := Alert{Fingerprint: "am", FiredAt: fired, Rule: "disk", Markings: []string{}}
+	manager := Alerts(&fake{state: map[string]core.Snapshot{other.Key(): other.Snapshot()}}, db)
+	reconcile := func(source *Source, want int) error {
+		t.Helper()
+		drift, err := Reconcile(t.Context(), store, db, source)
+		if drift != want {
+			t.Errorf("고친 객체 %d개, 기대값 %d개. %v", drift, want, err)
+		}
+		return err
+	}
+	ok := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	source := OpsBoardAlerts(b.tool("severity=page"))
+	const state = `SELECT concat_ws(' ', replace(id, fingerprint, 'fp'), rule, severity, noise_votes, reactions->>'not_needed', markings[1],
+		(SELECT to_id FROM link_alert_on WHERE from_id = id), CASE WHEN resolved_at IS NOT NULL THEN 'resolved' END, CASE WHEN deleted_at IS NOT NULL THEN 'deleted' END)
+		FROM obj_alert WHERE source_system = 'ops-board' OR id LIKE 'alert:am/%' ORDER BY source_system, id`
+	am := "alert:fp/" + strings.Split(other.Key(), "/")[1] + " disk"
+
+	b.observe(fired, alert.Firing, alert.Ticket)
+	ok(reconcile(manager, 1))
+	ok(reconcile(source, 2))
+	ok(reconcile(manager, 0))
+	ok(reconcile(source, 0))
+	wantRows(t, "두 도구의 알림", state, am, "alert:fp slo-burn ticket 0 service:api", "alert:fp/1 slo-burn ticket 0 service:api")
+
+	b.vote(1, "person:a", alert.VoteNotNeeded) // 표는 버전을 올리지 않음
+	ok(reconcile(source, 2))
+	b.observe(fired.Add(time.Minute), alert.OK, "")
+	b.observe(fired.Add(2*time.Minute), alert.Firing, alert.Page)
+	ok(reconcile(source, 3))
+	ok(reconcile(manager, 0))
+	wantRows(t, "다시 울린 뒤", state, am, "alert:fp slo-burn page 0 security service:api",
+		"alert:fp/1 slo-burn ticket 1 1 service:api resolved", "alert:fp/2 slo-burn page 0 security service:api")
+
+	// 다른 저장소를 읽으면 실패하고 아무것도 바꾸지 않음
+	if err := reconcile(OpsBoardAlerts(newBoard(t).tool("severity=page")), 0); err == nil || !strings.Contains(err.Error(), "저장소가 바뀌었는지") {
+		t.Errorf("다른 저장소: %v", err)
+	}
+	wantRows(t, "다른 저장소를 읽은 뒤", state, am, "alert:fp slo-burn page 0 security service:api",
+		"alert:fp/1 slo-burn ticket 1 1 service:api resolved", "alert:fp/2 slo-burn page 0 security service:api")
 }
 
 func testReconcile(t *testing.T, store *core.Store, db *pgxpool.Pool) {
