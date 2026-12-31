@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
 	"net"
 	"strings"
 	"testing"
@@ -24,6 +25,10 @@ func TestUsage(t *testing.T) {
 		"verify-export의 버킷 없음": {"verify-export"},
 		"backup의 버킷 없음":        {"backup"},
 		"restore의 버킷 없음":       {"restore"},
+		"worker의 일 없음":         {"worker"},
+		"worker가 모르는 일":        {"worker", "restore"},
+		"worker의 일이 둘":         {"worker", "export", "backup"},
+		"worker의 버킷 없음":        {"worker", "backup"},
 		"둘째 anchor만 틀림":        {"verify", "-anchor", "0:" + strings.Repeat("0", 64), "-anchor", "1"},
 	} {
 		t.Setenv("ACTION_LOG_WORM_BUCKET", "")
@@ -74,6 +79,11 @@ func TestUnreachableStore(t *testing.T) {
 		"AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "unprinted", "ACTION_LOG_WORM_BUCKET": "worm", "ACTION_LOG_BODY_BUCKET": "body",
 	} {
 		t.Setenv(name, value)
+	}
+	t.Setenv("TEMPORAL_ADDRESS", net.JoinHostPort(host, port))
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	if code := run([]string{"worker", "export"}, io.Discard, io.Discard); code != 3 {
+		t.Errorf("worker: 종료 코드 %d", code)
 	}
 	for _, args := range [][]string{{"export"}, {"verify-export"}, {"backup"}, {"restore", "-bodies"}} {
 		var stdout, stderr bytes.Buffer

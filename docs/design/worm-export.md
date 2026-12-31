@@ -1,7 +1,7 @@
 # 액션 기록의 일일 내보내기와 본문 백업
 
 - 이슈: #11. 근거: ADR-0003 「감사 기록 보관」, `object-store.md` 「액션 기록의 연쇄」
-- 코드: `worm/`, 명령은 `cmd/action-log`
+- 코드: `worm/`(예약은 `worm/schedule.go`), 명령은 `cmd/action-log`
 
 | 대상 | 버킷 | 담는 것 | 지우기 |
 |---|---|---|---|
@@ -17,6 +17,7 @@ action-log export            # 하루에 한 번. 앞 덤프 다음의 연쇄를
 action-log verify-export     # 하루에 한 번. 저장소의 덤프를 모두 검사
 action-log backup            # 하루에 한 번, 그리고 erase_action을 실행한 직후
 action-log restore -bodies   # 마이그레이션만 적용한 빈 DB에 연쇄와 본문을 복원
+action-log worker export     # export, backup, verify-export 가운데 하나를 날마다 실행함. 아래 「매일 실행」
 ```
 
 | 환경 변수 | 내용 |
@@ -24,6 +25,7 @@ action-log restore -bodies   # 마이그레이션만 적용한 빈 DB에 연쇄�
 | `PG*` | DB 접속. `verify-export`는 DB에 접속하지 않음 |
 | `ACTION_LOG_WORM_BUCKET` | 덤프 버킷 |
 | `ACTION_LOG_BODY_BUCKET` | 본문 백업 버킷 |
+| `TEMPORAL_*`, `OTEL_EXPORTER_OTLP_ENDPOINT` | `worker`만 씀. 뒤의 것이 비면 경고 로그를 남기고 지표를 보내지 않음 |
 | `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_CA_BUNDLE` | 저장소 접속. AWS SDK가 읽음. 주소는 버킷 이름을 경로에 넣는 방식 |
 
 | 종료 코드 | 때 |
@@ -31,9 +33,35 @@ action-log restore -bodies   # 마이그레이션만 적용한 빈 DB에 연쇄�
 | 0 | 성공. 어긋남 없음 |
 | 1 | 어긋남이 있음. `export`는 덤프를 쓰지 않음. `restore`는 있는 그대로 복원함 |
 | 2 | 잘못된 인자나 빈 환경 변수 |
-| 3 | 접속, 읽기, 쓰기, 잠금 확인의 실패 |
+| 3 | 접속, 읽기, 쓰기, 잠금 확인의 실패. `worker`는 Temporal에 닿지 못했을 때 |
 
-- 전체 실행 시간의 상한은 명령에 없음. 부르는 쪽에서 정함(쿠버네티스는 `activeDeadlineSeconds`)
+- 전체 실행 시간의 상한은 명령에 없음. 부르는 쪽에서 정함(쿠버네티스는 `activeDeadlineSeconds`, `worker`는 시도마다 1시간)
+
+## 매일 실행
+
+`action-log worker <일>`이 Temporal 예약 `ontology-action-log-<일>`을 만들고 실행함. 띄우지 않으면 예약도 생기지 않음
+
+| 일 | 시각(UTC) | 접속 |
+|---|---|---|
+| `export` | 19:00. 예약을 처음 만들 때 바로 한 번 더 | DB의 `ontology_export`, 덤프 버킷의 쓰기 |
+| `backup` | 20:00 | DB의 `ontology_backup`, 본문 버킷의 쓰기와 지우기 |
+| `verify-export` | 21:00 | 덤프 버킷의 읽기 |
+
+- 프로세스 하나가 일 하나만 맡음. 필요한 권한이 서로 다르고, 내보내기의 워커가 멈춰도 검사의 워커가 `dump_stale`로 알림
+- 하지 못했으면(종료 코드 3) 같은 실행이 20시간 동안 다시 시도함. 간격은 1초에서 두 배씩 늘어 15분까지. 그사이 날이 바뀌면 그날의 덤프로 씀
+- 어긋남이 있으면(종료 코드 1) 다시 시도하지 않고 워크플로가 실패로 끝남. 목록은 워커의 표준 출력에 있고 Temporal에는 수만 남음
+- 하루에 몇 번을 돌려도 그날의 덤프는 하나임. 예약과 사람의 실행이 겹치면 늦게 쓴 쪽이 `If-None-Match`로 실패하고, 다시 시도할 때 앞의 덤프를 확인만 함
+- 이미 있는 예약은 정의가 다를 때만 고침(`reconcile.md` 「예약」)
+
+시도가 끝날 때마다 지표 `ontology_action_log_runs_total{job, result}`를 셈
+
+| `result` | 뜻 |
+|---|---|
+| `ok` | 어긋남 없음 |
+| `broken` | 어긋남이 있음 |
+| `failed` | 하지 못함. 다시 시도하는 동안 시도마다 늘어남 |
+
+- 세 값은 워커가 뜰 때 0에서 시작해 첫 실패도 증가로 잡힘
 
 ## 덤프
 
@@ -136,7 +164,7 @@ SELECT keep_policy(body, 'backup', 'FOR SELECT TO ontology_backup USING (true)')
 | `export`가 1 | DB나 덤프가 바뀜. 변조로 보고 조사. DB는 `action-log verify`, 덤프는 `verify-export` |
 | `dump_stale` | 내보내기가 실행되지 않음. 예약 작업을 확인 |
 
-- 종료 코드가 0이 아니면 티켓. `export`가 아예 실행되지 않은 날은 `verify-export`의 `dump_stale`로 드러나므로 둘을 다른 작업으로 예약함
+- 종료 코드가 0이 아니거나 지표의 `broken`이 늘거나 `failed`만 늘고 `ok`가 없으면 티켓. `export`가 아예 실행되지 않은 날은 `verify-export`의 `dump_stale`로 드러나므로 둘을 다른 작업으로 예약함
 
 ## 저장소
 
@@ -150,7 +178,8 @@ SELECT keep_policy(body, 'backup', 'FOR SELECT TO ontology_backup USING (true)')
 |---|---|
 | 13개월이 지난 본문 | #12가 `erase_action`으로 지우면 본문 백업에서도 지워져 5년 동안 남는 것은 연쇄뿐임. 본문까지 5년이 필요한지는 #2에서 정함 |
 | 덤프보다 앞 시점으로 복구한 DB | 연쇄가 덤프와 갈라져 `export`가 계속 1로 끝남. 갈라진 자리를 기록하고 다시 잇는 절차가 없음 |
-| 예약과 경보 | bot-deploy에 예약 작업 셋과 티켓 경보를 더해야 함 |
+| 배포 | bot-deploy에 워커 셋과 역할 둘을 더해야 함 |
+| 경보 규칙 | `docs/alerts/`에 `ontology_action_log_runs_total`의 규칙과 사례를 더해야 함 |
 
 ## 확인
 
@@ -160,6 +189,7 @@ SELECT keep_policy(body, 'backup', 'FOR SELECT TO ontology_backup USING (true)')
 |---|---|
 | 잠금 확인 실패 때 내보내기 실패 | `잠금_확인`: 잠금 헤더를 버리는 저장소, governance로 바꾸는 저장소, 하루 짧게 적는 저장소 |
 | 앞 덤프 해시 대조 | `앞_덤프_변조`, `TestAudit` |
+| 매일 실행이 하루에 덤프 하나만 쓰고, 실패와 어긋남이 지표에 남음 | `예약` |
 | 삭제 거부 | `삭제_거부` |
 | 덤프 복원 뒤 연쇄 일치 | `내보내기와_복원` |
 | 지운 개인정보 0건 | `개인정보`: 지운 뒤 DB의 모든 표, 본문 백업, 덤프를 글, 16진, SHA-256, 솔트로 검색 |
