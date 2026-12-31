@@ -147,7 +147,8 @@
 `GET /v1/proposals/{id}/status`. 제안을 낸 워크플로가 결과를 기다리며 읽음. 온톨로지가 런타임에 알리지는 않음.
 
 ```json
-{"proposal_id": "p-1", "status": "failed", "refusal": "readback_absent", "expires_at": 1800003600,
+{"proposal_id": "p-1", "status": "failed", "refusal": "readback_absent",
+ "requested_by": "bot:example", "on_behalf_of": "person:1", "expires_at": 1800003600,
  "execution": {"result": "failed", "readback_ok": false, "started_at": 1800000000, "finished_at": 1800000003}}
 ```
 
@@ -163,7 +164,8 @@
 
 - 기록한 상태를 그대로 줌. 만료를 기록하는 쪽이 아직 없어 `expires_at`이 지나도 `pending`이나 `approved`로 남음. 부르는 쪽이 `expires_at`으로 기다림을 끝냄. 기한 전의 결정이 늦게 도착하면 그 뒤에도 상태가 바뀔 수 있음
 - 끝난 제안은 200, 없는 제안과 지워진 제안은 404 `unknown_proposal`. `GET /v1/proposals/{id}`는 전처럼 끝난 제안에도 404
-- 파라미터, 이유, 근거, 요청자, 승인자, `external_ref`는 주지 않음. `external_ref`에는 `edge/203.0.113.0/24`처럼 파라미터의 값이 들 수 있음
+- `requested_by`와 `on_behalf_of`는 제안할 때 서명된 토큰에서 정한 값이고 `GET /v1/proposals/{id}`와 같음. 게시기가 승인 카드를 올리기 전에 카드의 요청자와 견줌. 카드 글은 워커를 거쳐 오고, 게시기는 `slack:<팀>/<사용자>`를 `person:<id>`로 바꾸지 못함. 사람이 없으면 `on_behalf_of`가 빈 글자고, 필드가 없으면 이 값을 주기 전의 서버임
+- 파라미터, 대상, 이유, 근거, 승인자, `external_ref`는 주지 않음. `external_ref`에는 `edge/203.0.113.0/24`처럼 파라미터의 값이 들 수 있음
 - 어느 봇의 제안인지 보지 않음. 런타임은 모든 봇의 워크플로를 돌림
 - 다시 읽는 간격은 정하지 않음. 503과 연결 실패는 다시 읽음
 
