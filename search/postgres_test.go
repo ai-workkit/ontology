@@ -36,6 +36,7 @@ func TestPostgres(t *testing.T) {
 		"문서_거부":       testRejected,
 		"두_색인기":       testTwoIndexers,
 		"접속_끊김":       testLostConnection,
+		"지연":          testLag,
 		"재색인":         testReindex,
 		"재색인_도중의_변경":  testReindexMeanwhile,
 		"재색인_실패":      testReindexFails,

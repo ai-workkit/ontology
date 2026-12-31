@@ -1,0 +1,37 @@
+# 검색 색인의 경보. 나머지는 ontology_test.yaml
+rule_files: [ontology.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: "두 대가 같은 지연을 냄. 10분까지는 울리지 않고, 다 반영하면 꺼짐"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_index_lag_seconds{instance="a"}', values: '0x10 60+60x11 0x20'}
+      - {series: 'ontology_index_lag_seconds{instance="b"}', values: '0x10 60+60x11 0x20'}
+    alert_rule_test:
+      - {eval_time: 20m, alertname: OntologyIndexLate, exp_alerts: []}
+      - eval_time: 21m
+        alertname: OntologyIndexLate
+        exp_alerts:
+          - exp_labels: {severity: ticket}
+            exp_annotations: {summary: "검색 색인이 11m 0s 밀림. 바뀐 객체를 찾지 못하거나 옛 제목으로 찾게 됨"}
+      - {eval_time: 23m, alertname: OntologyIndexLate, exp_alerts: []}
+      - {eval_time: 30m, alertname: OntologyIndexerStopped, exp_alerts: []}
+  - name: "색인기가 사라짐. 15분 안에 다시 뜨면 울리지 않음"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_index_lag_seconds', values: '0x10 stale _x13 0x10 stale'}
+    alert_rule_test:
+      - {eval_time: 26m, alertname: OntologyIndexerStopped, exp_alerts: []}
+      - {eval_time: 50m, alertname: OntologyIndexerStopped, exp_alerts: []}
+      - eval_time: 52m
+        alertname: OntologyIndexerStopped
+        exp_alerts: &stopped
+          - exp_labels: {severity: ticket}
+            exp_annotations: {summary: "색인기가 지표를 내지 않음. 멈췄거나 DB에 닿지 못해 검색 색인이 밀리는 상태"}
+      - {eval_time: 6d, alertname: OntologyIndexerStopped, exp_alerts: *stopped}
+  - name: "검색을 띄운 적이 없음"
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - {eval_time: 60m, alertname: OntologyIndexerStopped, exp_alerts: []}

@@ -6,8 +6,7 @@
 
 | 조각 | 상태 |
 |---|---|
-| 아웃박스, 색인기, 표지 거름, OpenSearch 엔진(한국어 형태소 분석), 재색인, `cmd/indexer`, 질의 API, 정확 일치로 넘어가기 | 있음 |
-| 지연 지표 | 없음. 이 문서의 「다음 조각」 |
+| 아웃박스, 색인기, 표지 거름, OpenSearch 엔진(한국어 형태소 분석), 재색인, `cmd/indexer`, 지연 지표, 질의 API, 정확 일치로 넘어가기 | 있음 |
 
 ## 색인하는 것
 
@@ -77,6 +76,7 @@
 | DB 접속이 끊김 | `Run`이 오류로 끝남. 프로세스를 다시 띄움 |
 
 - 여러 대를 띄워도 권고 잠금을 가진 하나만 일함. 잠금과 읽기가 같은 접속이라, 접속이 끊겨 잠금을 잃은 색인기는 더 읽지 못함. 이미 보낸 요청이 늦게 닿아도 버전에서 버려짐
+- 지연은 지금에서 가장 이른 `queued_at`을 뺀 값. `ontology_index_lag_seconds`로 내고 10분을 넘으면 티켓(`alerts.md`)
 - 역할은 `ontology_derive`. 객체를 모두 읽고 가림 열은 읽지 못하는 역할이 이미 있어 새로 만들지 않음
 
 ## 찾기와 표지
@@ -197,15 +197,12 @@
 | `OPENSEARCH_URL` | `https` 주소. `http`는 이 기계의 주소만 받음 |
 | `OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD` | 함께 적음. 둘 다 비면 계정 없이 접속함 |
 | `SSL_CERT_FILE` | 사설 CA를 쓸 때 그 인증서 |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `indexer`만 씀. 비면 경고 로그를 남기고 지표를 보내지 않음 |
 
 - 질의 API도 `OPENSEARCH_*`와 `SSL_CERT_FILE`을 읽음(`query.md` 「설정」)
 
 - OpenSearch에 `analysis-nori` 플러그인이 있어야 함. 기본 이미지에는 없음. 없으면 재색인이 첫 단계에서 실패함
 - 색인기의 계정에 필요한 것: `ontology-search*`의 별칭 보기, 쓰기, 색인 만들기와 지우기, 별칭 바꾸기. 찾는 쪽은 `ontology-search`의 읽기만
-
-## 다음 조각
-
-`ontology_index_lag_seconds`는 지금에서 가장 이른 `queued_at`을 뺀 값. #37의 지표가 병합된 뒤 `cmd/indexer`에서 냄
 
 ## 버린 것
 
