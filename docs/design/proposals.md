@@ -77,6 +77,9 @@
 
 - `pending`과 `approved`만 돌려줌. 거부되거나 끝난 제안은 404라 승인할 수 없음
 - 비공개 표지가 붙은 제안도 돌려줌. 승인자가 볼 카드는 게이트가 만들고, 누가 승인할 수 있는지는 `role-check`가 봄
+- `recorded_at`은 제안을 기록한 때(`observed_at`)를 유닉스 초로 내린 값. 게이트가 이 값과 `requested_by`를 `proposed` 사건에 남겨야 bot-record의 대사가 하루 수 API와 같은 날, 같은 봇으로 셈(`daily-counts.md`). 접수는 기록보다 늦고, 503 뒤에 다시 보낸 제안은 기한까지 늦을 수 있어 접수한 때로는 날이 어긋남
+- 상태는 `proposal_event`의 트리거가 `status`만 바꾸고 API의 역할에는 `obj_proposal`의 `UPDATE`가 없어(bot-deploy의 역할 SQL도 회수함) `recorded_at`은 그대로임
+- 아래 근거의 `then`은 이 값이 아니라 이력(`valid_from`)의 시각으로 찾음. 근거의 이력이 DB의 시각이라 API 서버의 시각인 `recorded_at`과 견주면 어긋남
 
 ### 승인자가 보는 근거
 

@@ -129,7 +129,7 @@ func Proposal(db *pgxpool.Pool, subjects Subjects, set defs.Set, keys map[string
 		var err error
 		out.Proposal, err = proposals.Read(ctx, db, id)
 		if err == nil && asked {
-			out.Evidence, err = evidenceFor(ctx, subjects, set, viewers[0], out.EvidenceRefs, out.RecordedAt)
+			out.Evidence, err = evidenceFor(ctx, subjects, set, viewers[0], out.EvidenceRefs, out.HistoryFrom)
 		}
 		switch {
 		case errors.Is(err, proposals.ErrNotFound):

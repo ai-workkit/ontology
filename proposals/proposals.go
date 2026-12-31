@@ -272,8 +272,9 @@ type Proposal struct {
 	OnBehalfOf    string                 `json:"on_behalf_of"`
 	ExpiresAt     int64                  `json:"expires_at"`
 	TraceParent   string                 `json:"traceparent"`
+	RecordedAt    int64                  `json:"recorded_at"` // 하루 수 API가 날을 정하는 observed_at. API 서버의 시각
 	EvidenceRefs  []string               `json:"-"`
-	RecordedAt    time.Time              `json:"-"` // 기록한 때. 이력과 견주도록 DB의 시각
+	HistoryFrom   time.Time              `json:"-"` // 이력에 처음 생긴 때. 근거의 이력과 견주도록 DB의 시각
 }
 
 // Read는 승인을 기다리거나 승인된 제안 하나. 거부하거나 끝난 제안은 승인하지 못하게 ErrNotFound로 답함.
@@ -285,19 +286,19 @@ func Read(ctx context.Context, db *pgxpool.Pool, id string) (Proposal, error) {
 		}
 		var params, attachments []byte
 		var order []string
-		var expires time.Time
+		var expires, recorded time.Time
 		err := tx.QueryRow(ctx, `SELECT action_type, action_type_version, target_ref, params, param_order, attachments, reason, bound_sha, requested_by, on_behalf_of,
-				expires_at, traceparent, evidence_refs, coalesce((SELECT min(h.valid_from) FROM object_history('obj_proposal', id) h), valid_from)
+				expires_at, traceparent, observed_at, evidence_refs, coalesce((SELECT min(h.valid_from) FROM object_history('obj_proposal', id) h), valid_from)
 			FROM obj_proposal WHERE id = $1 AND deleted_at IS NULL AND status IN ('pending', 'approved')`, idPrefix+id).Scan(&p.ActionType, &p.ActionVersion, &p.Target,
 			&params, &order, &attachments, &p.Reason, &p.BoundSHA, &p.RequestedBy, &p.OnBehalfOf, &expires, &p.TraceParent,
-			&p.EvidenceRefs, &p.RecordedAt)
+			&recorded, &p.EvidenceRefs, &p.HistoryFrom)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		p.ExpiresAt = expires.Unix()
+		p.ExpiresAt, p.RecordedAt = expires.Unix(), recorded.Unix()
 		if err := json.Unmarshal(attachments, &p.Attachments); err != nil {
 			return err
 		}
