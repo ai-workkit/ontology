@@ -66,8 +66,7 @@ type proposalEnv struct {
 	env
 	gate  *gate
 	reads http.Handler
-	key   *ecdsa.PrivateKey
-	kid   string
+	key   botKey
 	send  http.Handler
 	// record는 승인과 실행의 기록을 받는 처리기
 	record http.Handler
@@ -93,28 +92,7 @@ func TestProposalsPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var vectors struct {
-		Keys []struct {
-			KID        string `json:"kid"`
-			PublicKey  string `json:"public_key"`
-			PrivateKey string `json:"private_key"`
-		} `json:"keys"`
-	}
-	data, err := os.ReadFile("../authz/testdata/wltoken.vectors.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(data, &vectors); err != nil {
-		t.Fatal(err)
-	}
-	der, err := base64.StdEncoding.DecodeString(vectors.Keys[0].PrivateKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	private, err := x509.ParsePKCS8PrivateKey(der)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := readBotKey(t)
 	for name, test := range map[string]func(proposalEnv){
 		"접수":         testProposalAccepted,
 		"검증_규칙의_거부":  testProposalRefused,
@@ -140,7 +118,7 @@ func TestProposalsPostgres(t *testing.T) {
 		"정의가_바뀐_실행":  testRecordActionChanged,
 	} {
 		t.Run(name, func(t *testing.T) {
-			e := proposalEnv{env: env{t, api, admin, authz.NewDecider(api, roles)}, gate: &gate{}, key: private.(*ecdsa.PrivateKey), kid: vectors.Keys[0].KID}
+			e := proposalEnv{env: env{t, api, admin, authz.NewDecider(api, roles)}, gate: &gate{}, key: key}
 			// 액션 기록은 지울 수 없게 막혀 있어 트리거를 끄고 비움
 			e.exec(`DO $$ DECLARE t regclass; BEGIN
 				FOR t IN SELECT oid FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relispartition
@@ -161,7 +139,7 @@ func TestProposalsPostgres(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			bots, err := authz.NewBots(e.decider, []byte(vectors.Keys[0].PublicKey), []string{"slack:T1"})
+			bots, err := authz.NewBots(e.decider, key.public, []string{"slack:T1"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -183,6 +161,58 @@ func TestProposalsPostgres(t *testing.T) {
 			e.verifyLog()
 		})
 	}
+}
+
+// botKey는 RFC에 실린 시험 키.
+type botKey struct {
+	kid     string
+	public  []byte
+	private *ecdsa.PrivateKey
+}
+
+func readBotKey(t *testing.T) botKey {
+	t.Helper()
+	var vectors struct {
+		Keys []struct {
+			KID        string `json:"kid"`
+			PublicKey  string `json:"public_key"`
+			PrivateKey string `json:"private_key"`
+		} `json:"keys"`
+	}
+	data, err := os.ReadFile("../authz/testdata/wltoken.vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	der, err := base64.StdEncoding.DecodeString(vectors.Keys[0].PrivateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, err := x509.ParsePKCS8PrivateKey(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return botKey{vectors.Keys[0].KID, []byte(vectors.Keys[0].PublicKey), private.(*ecdsa.PrivateKey)}
+}
+
+// token은 person:1이 ops-board에 요청한 실행의 토큰. claims는 바꿀 값이고 nil은 그 claim을 뺌.
+func (k botKey) token(t *testing.T, claims map[string]any) string {
+	t.Helper()
+	now := time.Now()
+	all := jwt.MapClaims{"iss": "bot-runtime", "aud": []string{"ontology"}, "sub": "bot:ops-board", "iat": now.Unix(), "exp": now.Unix() + 120,
+		"jti": "EXAMPLEEXAMPLEEXAMPLEEXAMP", "bot_version": "0123456789abcdef", "trace_id": trace, "trigger": "human",
+		"on_behalf_of": "slack:T1/U1", "act_chain": []string{"slack:T1/U1", "bot:ops-board"}, "owner": "ops", "data_scope": "internal"}
+	maps.Copy(all, claims)
+	maps.DeleteFunc(all, func(_ string, v any) bool { return v == nil })
+	token := jwt.NewWithClaims(jwt.SigningMethodES256, all)
+	token.Header["typ"], token.Header["kid"] = "wltoken.v1+jwt", k.kid
+	signed, err := token.SignedString(k.private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signed
 }
 
 func read[T any](t *testing.T, path string, parse func(io.Reader) (T, error)) T {
@@ -252,19 +282,9 @@ type proposalAnswer struct {
 // propose는 person:1이 ops-board에 요청한 실행의 제안. claims는 토큰에서 바꿀 값.
 func (e proposalEnv) propose(request map[string]any, claims map[string]any) proposalAnswer {
 	e.Helper()
-	now := time.Now()
-	token := jwt.MapClaims{"iss": "bot-runtime", "aud": []string{"ontology"}, "sub": "bot:ops-board", "iat": now.Unix(), "exp": now.Unix() + 120,
-		"jti": "EXAMPLEEXAMPLEEXAMPLEEXAMP", "bot_version": "0123456789abcdef", "trace_id": trace, "trigger": "human",
-		"on_behalf_of": "slack:T1/U1", "act_chain": []string{"slack:T1/U1", "bot:ops-board"}, "owner": "ops", "data_scope": "internal",
-		"scope": "propose", "actions": []string{"block_ip", "create_issue", "post_review_comment", "close_issue"}}
+	token := map[string]any{"scope": "propose", "actions": []string{"block_ip", "create_issue", "post_review_comment", "close_issue"}}
 	maps.Copy(token, claims)
-	maps.DeleteFunc(token, func(_ string, v any) bool { return v == nil })
-	t := jwt.NewWithClaims(jwt.SigningMethodES256, token)
-	t.Header["typ"], t.Header["kid"] = "wltoken.v1+jwt", e.kid
-	signed, err := t.SignedString(e.key)
-	if err != nil {
-		e.Fatal(err)
-	}
+	signed := e.key.token(e.T, token)
 	body, err := json.Marshal(request)
 	if err != nil {
 		e.Fatal(err)

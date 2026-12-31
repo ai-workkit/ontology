@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/ai-workkit/bot-approval/reqauth"
@@ -36,8 +35,8 @@ type Submitter interface {
 // SubmitProposal은 POST /v1/proposals. 서명 대신 봇 토큰으로 부르는 봇을 확인함.
 func SubmitProposal(submitter Submitter, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || token == "" {
+		token, ok := bearer(r)
+		if !ok {
 			refuse(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -88,7 +87,7 @@ func refuseProposal(ctx context.Context, w http.ResponseWriter, err error, log *
 			Code   string `json:"code"`
 			Reason string `json:"reason"`
 		}{"bad_request", invalid.Reason})
-	case is(authz.ErrTokenUntrusted, authz.ErrTokenExpired, authz.ErrTokenAudience, authz.ErrTokenInvalid):
+	case untrusted(err):
 		refuse(w, http.StatusUnauthorized, "unauthorized")
 	case is(authz.ErrBotScope, authz.ErrNoRequester, authz.ErrUnknownSubject, authz.ErrOtherBot, proposals.ErrNotProposer, proposals.ErrNotApproved):
 		log.WarnContext(ctx, "제안할 수 없는 봇이나 요청자", "error", err)

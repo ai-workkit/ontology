@@ -1,0 +1,11 @@
+api_version: query.v1
+name: slow-endpoints
+description: 최근 14일에 p50이 300ms 이상이던 시간이 많은 엔드포인트. 이슈 제안이 이미 있는 것도 들어 있음
+params:
+  - {name: min_hours, type: int, min: 1, max: 336, default: 24, description: 느린 시간 수의 하한}
+type: Endpoint
+where: ['slow_hours_14d>={min_hours}']
+order: -slow_hours_14d
+properties: [service, method, route, slow_hours_14d, req_per_h, error_rate]
+max_objects: 500
+timeout_seconds: 5

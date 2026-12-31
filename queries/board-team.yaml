@@ -1,0 +1,10 @@
+api_version: query.v1
+name: board-team
+description: 업무 보드에 적을 팀 하나
+params:
+  - {name: team, type: string, description: 팀의 slug}
+type: Team
+where: ['slug={team}']
+properties: [name, slug]
+max_objects: 10
+timeout_seconds: 5

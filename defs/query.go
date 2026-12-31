@@ -1,0 +1,185 @@
+// query.v1 저장된 질의의 정의를 읽고 검사함. 계약은 docs/design/stored-queries.md에 있음.
+
+package defs
+
+import (
+	"fmt"
+	"io/fs"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Query는 저장된 질의 하나. Where와 Follow의 {이름}은 Bind가 파라미터의 값으로 바꿈.
+type Query struct {
+	Name           string       `yaml:"name"`
+	Description    string       `yaml:"description"`
+	Params         []QueryParam `yaml:"params"`
+	Type           string       `yaml:"type"`
+	Where          []string     `yaml:"where"`
+	Follow         []QueryStep  `yaml:"follow"`
+	Order          string       `yaml:"order"`
+	Properties     []string     `yaml:"properties"` // 응답에 넣을 속성
+	MaxObjects     int          `yaml:"max_objects"`
+	TimeoutSeconds int          `yaml:"timeout_seconds"`
+}
+
+// QueryParam의 Min, Max, Default는 int에만 있음. Default가 없으면 필수.
+type QueryParam struct {
+	Name        string `yaml:"name"`
+	Type        string `yaml:"type"` // string, int
+	Description string `yaml:"description"`
+	Min         int64  `yaml:"min"`
+	Max         int64  `yaml:"max"`
+	Default     *int64 `yaml:"default"`
+}
+
+type QueryStep struct {
+	Link    string   `yaml:"link"`
+	Reverse bool     `yaml:"reverse"`
+	To      string   `yaml:"to"`
+	Depth   int      `yaml:"depth"`
+	Where   []string `yaml:"where"`
+}
+
+const queriesDir = "queries"
+
+var (
+	// placeholder는 조건의 값 끝에 하나만 둠. 연산자 앞에 두면 속성을 요청이 고르게 됨.
+	placeholder = regexp.MustCompile(`^[^!=<>{}]+(?:>=|<=|!=|=|>|<)[^{}]*\{([a-z][a-z0-9_]{0,31})\}$`)
+	// 글자 값은 bot-guard 프록시가 보내는 글자와 같음. 연산자의 글자가 없어 조건의 뜻을 바꾸지 못함.
+	stringValue = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+)
+
+// LoadQueries는 queries/의 정의를 이름별로 읽음. 유형, 링크, 속성이 있는지는 api.NewStored가 봄.
+func (v *Validator) LoadQueries(fsys fs.FS) (map[string]Query, error) {
+	l := &loader{v: v, fsys: fsys}
+	queries := map[string]Query{}
+	if err := l.dir(queriesDir, "", func(file string, data []byte) error {
+		var q Query
+		if err := yaml.Unmarshal(data, &q); err != nil {
+			return err
+		}
+		if l.nameMatches(file, q.Name) {
+			l.queryParams(file, q)
+			queries[q.Name] = q
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if len(queries) == 0 && len(l.problems) == 0 {
+		l.add(queriesDir, "", "no_queries", "저장된 질의의 정의가 없음")
+	}
+	if len(l.problems) > 0 {
+		return nil, sorted(l.problems)
+	}
+	return queries, nil
+}
+
+func (l *loader) queryParams(file string, q Query) {
+	unused := map[string]int{}
+	for i, p := range q.Params {
+		at := fmt.Sprintf("/params/%d", i)
+		if _, twice := unused[p.Name]; twice {
+			l.add(file, at+"/name", "duplicate_param", "앞에 나온 파라미터임: "+p.Name)
+		}
+		unused[p.Name] = i
+		if p.Min > p.Max || p.Default != nil && (*p.Default < p.Min || *p.Default > p.Max) {
+			l.add(file, at, "param_range", "min <= default <= max가 아님")
+		}
+	}
+	declared := func(name string) bool {
+		return slices.ContainsFunc(q.Params, func(p QueryParam) bool { return p.Name == name })
+	}
+	check := func(at string, conditions []string) {
+		for i, c := range conditions {
+			if !strings.ContainsAny(c, "{}") {
+				continue
+			}
+			m := placeholder.FindStringSubmatch(c)
+			switch {
+			case m == nil:
+				l.add(file, fmt.Sprintf("%s/%d", at, i), "placeholder", "{이름}은 조건의 값 끝에 하나만 둠")
+			case !declared(m[1]):
+				l.add(file, fmt.Sprintf("%s/%d", at, i), "unknown_param", "params에 없는 이름임: "+m[1])
+			default:
+				delete(unused, m[1])
+			}
+		}
+	}
+	check("/where", q.Where)
+	for i, step := range q.Follow {
+		check(fmt.Sprintf("/follow/%d/where", i), step.Where)
+	}
+	for _, name := range sortedKeys(unused) {
+		l.add(file, fmt.Sprintf("/params/%d", unused[name]), "unused_param", "어느 조건도 쓰지 않는 파라미터임: "+name)
+	}
+}
+
+// Bind는 given을 검사하고 조건의 {이름}을 그 값으로 바꾼 정의를 돌려줌. 값은 뒤에 SQL의 매개변수로 넘어감.
+// 오류의 글에는 정의에 있는 이름만 넣음.
+func (q Query) Bind(given map[string]string) (Query, error) {
+	values := map[string]string{}
+	for _, p := range q.Params {
+		value, ok := given[p.Name]
+		if !ok && p.Default == nil {
+			return Query{}, fmt.Errorf("파라미터 %s가 없음", p.Name)
+		}
+		if !ok {
+			value = strconv.FormatInt(*p.Default, 10)
+		}
+		if err := p.check(value); err != nil {
+			return Query{}, err
+		}
+		values[p.Name] = value
+	}
+	for name := range given {
+		if _, known := values[name]; !known {
+			return Query{}, fmt.Errorf("%s에 없는 파라미터가 있음", q.Name)
+		}
+	}
+	fill := func(conditions []string) []string {
+		out := slices.Clone(conditions)
+		for i, c := range out {
+			if before, name, ok := strings.Cut(strings.TrimSuffix(c, "}"), "{"); ok {
+				out[i] = before + values[name]
+			}
+		}
+		return out
+	}
+	q.Where = fill(q.Where)
+	q.Follow = slices.Clone(q.Follow)
+	for i := range q.Follow {
+		q.Follow[i].Where = fill(q.Follow[i].Where)
+	}
+	return q, nil
+}
+
+func (p QueryParam) check(value string) error {
+	if p.Type == "int" {
+		if n, err := strconv.ParseInt(value, 10, 64); err != nil || n < p.Min || n > p.Max {
+			return fmt.Errorf("파라미터 %s가 %d 이상 %d 이하의 정수가 아님", p.Name, p.Min, p.Max)
+		}
+		return nil
+	}
+	if !stringValue.MatchString(value) {
+		return fmt.Errorf("파라미터 %s가 1~128바이트의 영문자, 숫자, ., _, -가 아님", p.Name)
+	}
+	return nil
+}
+
+// Sample은 검사를 통과하는 값의 예. 정의가 문장이 되는지 볼 때 씀.
+func (q Query) Sample() map[string]string {
+	values := map[string]string{}
+	for _, p := range q.Params {
+		values[p.Name] = "a"
+		if p.Type == "int" {
+			values[p.Name] = strconv.FormatInt(p.Min, 10)
+		}
+	}
+	return values
+}

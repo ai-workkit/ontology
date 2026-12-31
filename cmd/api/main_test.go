@@ -67,8 +67,8 @@ func botKey(t *testing.T) testKey {
 	return file.Keys[0]
 }
 
-// proposeToken은 ops-board가 block_ip를 제안하는 토큰.
-func proposeToken(t *testing.T) string {
+// botToken은 ops-board의 토큰. names는 scope의 목록(queries나 actions)에 적을 이름.
+func botToken(t *testing.T, scope, list string, names ...string) string {
 	t.Helper()
 	key := botKey(t)
 	der, err := base64.StdEncoding.DecodeString(key.PrivateKey)
@@ -83,7 +83,7 @@ func proposeToken(t *testing.T) string {
 	token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"iss": "bot-runtime", "aud": []string{"ontology"}, "sub": "bot:ops-board", "iat": now, "exp": now + 120,
 		"jti": "EXAMPLEEXAMPLEEXAMPLEEXAMP", "bot_version": "0123456789abcdef", "trace_id": "0af7651916cd43dd8448eb211c80319c", "trigger": "human",
 		"on_behalf_of": "slack:T0EXAMPLE/U1", "act_chain": []string{"slack:T0EXAMPLE/U1", "bot:ops-board"}, "owner": "ops", "data_scope": "internal",
-		"scope": "propose", "actions": []string{"block_ip"}})
+		"scope": scope, list: names})
 	token.Header["typ"], token.Header["kid"] = "wltoken.v1+jwt", key.KID
 	signed, err := token.SignedString(private)
 	if err != nil {
@@ -233,7 +233,7 @@ func TestPools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token := proposeToken(t)
+	propose, query := botToken(t, "propose", "actions", "block_ip"), botToken(t, "query", "queries", "slow-endpoints")
 	for _, c := range []struct{ method, path, caller, key, body, pool string }{
 		{"POST", "/v1/query", "ontology-ui", "0d", `{"subject": "person:1", "type": "Repo"}`, "queries"},
 		{"POST", "/v1/authz/role-check", "approval", "0a", `{"subject": "person:1", "roles": ["admin"]}`, "checks"},
@@ -243,6 +243,7 @@ func TestPools(t *testing.T) {
 		{"GET", "/v1/proposals/p-1", "approval", "0a", "", "checks"},
 		{"POST", "/v1/proposals/p-1/decisions", "approval", "0a", `{"kind": "signed", "at": 1}`, "queries"},
 		{"POST", "/v1/proposals/p-1/executions", "guard", "0f", `{"nonce": "0af7651916cd43dd8448eb211c80319c", "key_id": "k", "executor_version": "1", "started_at": 1, "finished_at": 1, "result": "succeeded", "reason": "readback_ok"}`, "queries"},
+		{"GET", "/v1/queries/slow-endpoints", "", "", "", "queries"},
 		{"GET", "/readyz", "", "", "", "checks"},
 	} {
 		dialed = nil
@@ -253,6 +254,10 @@ func TestPools(t *testing.T) {
 				t.Fatal(err)
 			}
 			reqauth.Sign(r, []byte(c.body), c.caller, key, time.Now())
+		}
+		token := propose
+		if strings.HasPrefix(c.path, "/v1/queries/") {
+			token = query
 		}
 		r.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
