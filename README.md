@@ -1365,6 +1365,14 @@ IDP_GROUP_FILE=<파일> go run ./cmd/collector idp
 - 파일 형식, 거부하는 기준, 종료 코드는 `docs/design/collector-idp.md`에 있음.
 
 ```sh
+go run ./cmd/collector outcome          # 새로 정해진 판정을 기록함
+go run ./cmd/collector outcome export   # 기록한 판정을 한 줄에 하나씩 찍음
+```
+
+- 오차단 해제, 머지 전 반영, 14일 안 되돌림을 `Outcome`으로 기록함. 두 번 돌려도 판정은 하나임.
+- 기록은 `ONTOLOGY_OUTCOME_DATABASE_URL`(역할 `ontology_api`), 내보내기는 `ONTOLOGY_ANALYST_DATABASE_URL`(역할 `ontology_analyst`)로 접속함. 표지가 있는 판정은 내보내지 않음. 규칙, `kind`의 이름과 score의 대응, 내보내는 형식은 `docs/design/outcomes.md`에 있음.
+
+```sh
 go run ./cmd/collector access
 ```
 
