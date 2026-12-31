@@ -664,7 +664,7 @@ components:
         reason: {type: string}
     Proposal:
       type: object
-      required: [proposal_id, action_type, action_type_version, target, params, attachments, reason, bound_sha, requested_by, on_behalf_of, expires_at, traceparent]
+      required: [proposal_id, action_type, action_type_version, target, params, attachments, reason, bound_sha, requested_by, on_behalf_of, expires_at, traceparent, recorded_at]
       properties:
         proposal_id: {type: string}
         action_type: {type: string}
@@ -686,6 +686,7 @@ components:
         on_behalf_of: {type: string, description: '봇에게 요청한 사람. person:<id>. 예약 실행이면 빈 글자'}
         expires_at: {type: integer, description: 유닉스 초}
         traceparent: {type: string}
+        recorded_at: {type: integer, description: '유닉스 초. 제안을 기록한 때. 상태가 바뀌어도 그대로이고, UTC 날짜가 daily-counts가 이 제안을 세는 날과 같음'}
         evidence:
           type: array
           description: viewer를 줬을 때만 있음. evidence_refs와 같은 순서와 수

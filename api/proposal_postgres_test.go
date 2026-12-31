@@ -60,6 +60,7 @@ type gateProposal struct {
 	OnBehalfOf        *string                  `json:"on_behalf_of"`
 	ExpiresAt         *int64                   `json:"expires_at"`
 	TraceParent       *string                  `json:"traceparent"`
+	RecordedAt        *int64                   `json:"recorded_at"`
 }
 
 type proposalEnv struct {
@@ -110,6 +111,7 @@ func TestProposalsPostgres(t *testing.T) {
 		"승인의_기록":      testRecordDecisions,
 		"거절의_기록":      testRecordRejection,
 		"제안의_상태":      testProposalStatus,
+		"제안을_기록한_때":   testProposalRecordedAt,
 		"실행의_기록":      testRecordExecution,
 		"실패한_실행":      testRecordFailure,
 		"편집_고치기":      testRecordUpdate,
@@ -261,7 +263,7 @@ func (e proposalEnv) admit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.ProposalID == nil || *p.ProposalID != ask.ProposalID || p.ActionType == nil || p.ActionTypeVersion == nil || p.Target == nil || p.Params == nil || p.Attachments == nil ||
-		p.Reason == nil || p.BoundSHA == nil || p.RequestedBy == nil || p.OnBehalfOf == nil || p.ExpiresAt == nil || p.TraceParent == nil {
+		p.Reason == nil || p.BoundSHA == nil || p.RequestedBy == nil || p.OnBehalfOf == nil || p.ExpiresAt == nil || p.TraceParent == nil || p.RecordedAt == nil {
 		e.Errorf("빠진 필드나 null이 있음: %s", data)
 	}
 	e.gate.read = append(e.gate.read, p)
