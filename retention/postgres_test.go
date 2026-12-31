@@ -29,6 +29,7 @@ func TestPostgres(t *testing.T) {
 	t.Run("기간_안_분리_거부", testKeepsRecentMonths)
 	t.Run("보관_기간_설정", testPolicy)
 	t.Run("밀린_기본_파티션", testBacklog)
+	t.Run("봇_실행_구간", testBotRunSpans)
 	t.Run("지워진_객체", testDeletedObjects)
 	t.Run("되살아난_객체", testRevivedObject)
 	t.Run("같은_ID", testDuplicateID)
@@ -220,6 +221,41 @@ func testBacklog(t *testing.T) {
 	must(t, owner, "TRUNCATE obj_repo_history, obj_bot_run_history")
 }
 
+// addSpan은 trace 하나의 실행 span. 같은 span을 다시 받는 것처럼 넣음.
+func addSpan(trace string, start time.Time) string {
+	return fmt.Sprintf(`INSERT INTO bot_run_span (trace_id, span_id, parent_id, started_at, ended_at, bot, model, trigger, task_key, execution_status, data_scope, prompt_version, latency_ms)
+		VALUES ('%s', 's', '', '%s', now(), 'a', '', 'human', 't', 'success', 'internal', '', 1) ON CONFLICT DO NOTHING`, trace, start.Format(time.RFC3339Nano))
+}
+
+// 받은 span은 시작한 달이 보관 기간을 넘기면 지워짐. 수집기는 부모 표로만 쓰고 읽음.
+func testBotRunSpans(t *testing.T) {
+	owner, collector := connect(t, pgtest.Owner), connect(t, "ontology_sync")
+	must(t, collector, "SET ROLE ontology_sync_botrun")
+	kept, expired := monthsAgo(13), monthsAgo(14)
+	next := monthsAgo(-1)
+	for range 2 {
+		must(t, collector, addSpan("expired", kept.Add(-time.Microsecond)))
+		must(t, collector, addSpan("kept", kept))
+		must(t, collector, addSpan("this", next.Add(-time.Microsecond)))
+		must(t, collector, addSpan("next", next))
+	}
+	const spans = "SELECT trace_id || ' ' || tableoid::regclass FROM bot_run_span ORDER BY started_at"
+	expect(t, owner, spans, "expired monthly.bot_run_span_default", "kept monthly.bot_run_span_default",
+		"this "+partition("bot_run_span", monthsAgo(0)), "next "+partition("bot_run_span", next))
+
+	if got, want := clean(t).Dropped, []string{partition("bot_run_span", expired)}; !slices.Equal(got, want) {
+		t.Errorf("지운 파티션 %v, 원함 %v", got, want)
+	}
+	expect(t, owner, spans, "kept "+partition("bot_run_span", kept), "this "+partition("bot_run_span", monthsAgo(0)), "next "+partition("bot_run_span", next))
+	expect(t, collector, "SELECT trace_id FROM bot_run_span ORDER BY started_at", "kept", "this", "next")
+	if got := clean(t); got.Added != 0 || len(got.Dropped) != 0 {
+		t.Errorf("다시 정리한 결과 %v", got)
+	}
+	_, err := collector.Exec(t.Context(), "SELECT FROM "+partition("bot_run_span", kept))
+	expectRefusal(t, "파티션을 바로 읽음", err, "42501")
+	must(t, owner, "TRUNCATE bot_run_span")
+}
+
 func testDeletedObjects(t *testing.T) {
 	owner := connect(t, pgtest.Owner)
 	must(t, owner, `INSERT INTO obj_repo (id, source_system, source_version, observed_at, markings, full_name, deleted_at)
@@ -352,7 +388,7 @@ func testNewType(t *testing.T) {
 	expect(t, owner, "SELECT count(*) FROM pg_class WHERE relname ~ '_history.*_history'", int64(0))
 }
 
-// 파티션 마이그레이션보다 먼저 쌓인 행이 그대로 그 달의 파티션으로 옮겨 가는지 봄.
+// 파티션 마이그레이션 둘보다 먼저 쌓인 행이 그대로 그 달의 파티션으로 옮겨 가는지 봄.
 func testExistingRows(t *testing.T) {
 	const database = "ontology_before"
 	before := func(args ...string) string {
@@ -365,12 +401,19 @@ func testExistingRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	const rows = "SELECT id, valid_from, bot FROM obj_bot_run; SELECT * FROM obj_repo_history ORDER BY valid_to"
-	var want string
+	const spans = "SELECT * FROM bot_run_span ORDER BY started_at"
+	var want, wantSpans string
 	for _, file := range files {
 		if filepath.Base(file) == "0013_partitions.sql" {
 			before("-c", addRun("1"), "-c", `INSERT INTO obj_repo_history
 				SELECT at, at, '{"id": "repo:1"}' FROM generate_series(now() - interval '3 months', now(), interval '1 month') at`)
 			want = before("-c", rows)
+		}
+		if strings.HasSuffix(file, "_bot_run_span_partitions.sql") {
+			for i, trace := range []string{"0", "1", "2", "3"} {
+				before("-c", addSpan(trace, monthsAgo(i)))
+			}
+			wantSpans = before("-c", spans)
 		}
 		before("-1", "-f", file)
 	}
@@ -379,6 +422,12 @@ func testExistingRows(t *testing.T) {
 	}
 	if got := before("-c", "SELECT count(*) FROM monthly.obj_repo_history_default; SELECT count(DISTINCT tableoid) FROM obj_repo_history"); got != "0\n4\n" {
 		t.Errorf("기본 파티션에 남은 행과 나뉜 파티션의 수 %q", got)
+	}
+	if got := before("-c", spans); got != wantSpans || strings.Count(got, "\n") != 4 {
+		t.Errorf("얻음\n%s\n원함\n%s", got, wantSpans)
+	}
+	if got := before("-c", "SELECT count(*) FROM monthly.bot_run_span_default; SELECT count(DISTINCT tableoid) FROM bot_run_span"); got != "0\n4\n" {
+		t.Errorf("기본 파티션에 남은 span과 나뉜 파티션의 수 %q", got)
 	}
 }
 
