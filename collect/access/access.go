@@ -71,7 +71,7 @@ func syncAll(ctx context.Context, db store, source Source, log *slog.Logger) (Re
 func replaceAll(parent context.Context, db store, source Source, log *slog.Logger, report *Report) error {
 	ctx, cancel := context.WithTimeout(parent, readFor)
 	defer cancel()
-	repos, err := retry(ctx, func() ([]github.Repo, error) { return source.Repos(ctx) })
+	repos, err := Retry(ctx, func() ([]github.Repo, error) { return source.Repos(ctx) })
 	if err != nil {
 		return fmt.Errorf("저장소의 목록: %w", err)
 	}
@@ -125,7 +125,7 @@ func replaceAll(parent context.Context, db store, source Source, log *slog.Logge
 // replace는 저장소 하나의 목록을 끝까지 읽었을 때만 바꾸고, Person과 이어지지 않은 계정의 수를 돌려줌.
 func replace(ctx context.Context, db store, source Source, repo github.Repo) (unlinked int, err error) {
 	var at time.Time // 부르기 전에 잰 시각. 응답이 늦어도 그 사이에 저장된 새 목록을 덮지 않음
-	logins, err := retry(ctx, func() ([]string, error) {
+	logins, err := Retry(ctx, func() ([]string, error) {
 		if at, err = db.now(ctx); err != nil {
 			return nil, err
 		}
@@ -141,8 +141,8 @@ func replace(ctx context.Context, db store, source Source, repo github.Repo) (un
 	return len(logins) - linked, nil
 }
 
-// retry는 속도 제한이면 GitHub이 정한 시간만큼 기다려 다시 부름. 기다리면 ctx의 기한을 넘을 때는 바로 그 오류를 돌려줌.
-func retry[T any](ctx context.Context, do func() (T, error)) (T, error) {
+// Retry는 속도 제한이면 출처가 정한 시간만큼 기다려 다시 부름. 기다리면 ctx의 기한을 넘을 때는 바로 그 오류를 돌려줌.
+func Retry[T any](ctx context.Context, do func() (T, error)) (T, error) {
 	for {
 		got, err := do()
 		var later *core.RetryAfterError

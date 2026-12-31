@@ -8,10 +8,10 @@
 
 | 주체 | 통과하는 표지 | 받는 곳 |
 |---|---|---|
-| `person:<id>` | `person_markings()`의 `repo:`·`team:`, 설정에서 온 `security`·`data:customer`·`pii` | `Decider.As`, 정책 |
+| `person:<id>` | `person_markings()`의 `repo:`·`team:`·`channel:`, 설정에서 온 `security`·`data:customer`·`pii` | `Decider.As`, 정책 |
 | `svc:reconcile-ops` | `security` | 정책만. `Decider.As`는 거부함 |
 | `svc:proposals` | 모든 표지 | `authz.SeeAll`만. 아래 「제안을 판정할 때」 |
-| `team:<slug>` | `team_markings()`의 `repo:`·`team:`, 설정에서 온 `security`·`data:customer` | `Bots.As`(예약 실행의 소유 팀), 정책. `Decider.As`는 거부함 |
+| `team:<slug>` | `team_markings()`의 `repo:`·`team:`·`channel:`, 설정에서 온 `security`·`data:customer` | `Bots.As`(예약 실행의 소유 팀), 정책. `Decider.As`는 거부함 |
 | 그 밖(`bot:`, 빈 값, 모르는 사람과 팀, 퇴사자) | 없음. 아무 행도 보이지 않음 | 봇은 요청자나 소유 팀을 주체로 읽음(「봇이 읽을 때」) |
 
 | 역할 | 가지는 조건 |
@@ -91,7 +91,7 @@ err = bots.As(ctx, token, authz.ScopeQuery, "open_issues", func(tx pgx.Tx, s aut
 
 | 표지 | `internal` | `customer` |
 |---|---|---|
-| `repo:`, `team:`, `security` | 주체가 통과하면 통과 | 같음 |
+| `repo:`, `team:`, `channel:`, `security` | 주체가 통과하면 통과 | 같음 |
 | `data:customer` | 못 봄 | 주체가 통과하면 통과 |
 | `pii` | 못 봄 | 못 봄. 봇 정의에 이것을 허용하는 항목이 없음 |
 
@@ -111,6 +111,7 @@ err = bots.As(ctx, token, authz.ScopeQuery, "open_issues", func(tx pgx.Tx, s aut
 - `repo:`는 그 팀이나 상위 팀이 `repo_owned_by`로 소유하고, 그 팀이나 하위 팀의 재직 중인 구성원이 한 명이라도 접근 목록에 있는 저장소
   - 접근 목록에는 사람만 있어 팀의 GitHub 권한을 바로 알 수 없음. 소유만 보면 권한을 거둔 뒤에도 CODEOWNERS에 남은 팀이 읽고, 구성원만 보면 한 사람이 개인적으로 받은 저장소까지 열림
   - `path_owned_by`(일부 경로의 소유)는 보지 않음
+- `channel:`은 그 팀이나 상위 팀의 `Team.channel_id`이고, 그 팀이나 하위 팀의 재직 중인 구성원이 한 명이라도 들어 있는 방(`collect-slack.md`)
 
 ### 토큰 계약의 사본
 
@@ -134,7 +135,7 @@ err = bots.As(ctx, token, authz.ScopeQuery, "open_issues", func(tx pgx.Tx, s aut
 ## 제안을 판정할 때
 
 - 검증 규칙은 「겹치는 차단이 없음」처럼 없는 것을 확인함. 제안자에게 보이지 않는 객체가 있으면 잘못 통과하므로 `authz.SeeAll`로 트랜잭션의 주체를 `svc:proposals`로 바꾼 뒤 판정함
-- 이 주체는 역할의 표지 셋, 저장소와 접근 목록에 있는 `repo:` 전부, `team:` 전부를 통과함
+- 이 주체는 역할의 표지 셋, 저장소와 접근 목록에 있는 `repo:` 전부, `team:` 전부, 구성원 목록에 있는 `channel:` 전부를 통과함
 - 읽은 값은 제안자에게 돌려주지 않음. 밖으로 나가는 것은 통과 여부와 거부 코드뿐임. 제안자는 거부 코드로 자기가 볼 수 없는 객체가 있다는 것까지는 알 수 있음
 - 제안에 적은 객체를 제안자가 볼 수 있는지는 주체를 바꾸기 전에 확인함
 - 주체를 바꾸는 권한은 새로 생기지 않음. `ontology_api`로 접속한 프로세스는 전에도 어느 주체든 정할 수 있었음
@@ -156,7 +157,7 @@ err = bots.As(ctx, token, authz.ScopeQuery, "open_issues", func(tx pgx.Tx, s aut
 | `subject_markings`, `team_markings`, `policy_shape`, `keep_policy`, `protect_rows` | 없음 | 위 함수와 권한 SQL이 부름 |
 
 - 이력도 지금 행의 표지로 판단함. 비공개로 바뀌기 전의 이력에는 빈 표지가 남아 있음
-- 정책이 API에서 받아 믿는 값은 주체의 ID와 역할의 표지 셋뿐임. `repo:`와 `team:`은 DB가 다시 계산하고, `ontology.role_markings`에 넣은 것은 버림
+- 정책이 API에서 받아 믿는 값은 주체의 ID와 역할의 표지 셋뿐임. `repo:`, `team:`, `channel:`은 DB가 다시 계산하고, `ontology.role_markings`에 넣은 것은 버림
 - `passed_markings()`의 `IS NOT NULL`을 지우면 안 됨. `NULL || 배열`은 그 배열이라 모르는 주체가 표지 없는 객체를 봄
 
 ## 정책
@@ -282,6 +283,7 @@ err = bots.As(ctx, token, authz.ScopeQuery, "open_issues", func(tx pgx.Tx, s aut
 | 요청자 없는 트리거 거부 | 스키마에서 `human`의 `on_behalf_of` 필수를 지움 | `TestBotTokenContractIsPinned`, `TestBotTokenVectors`, `TestBotRefusedBeforeDatabase` |
 | 요청자의 계정 | `sites`를 보지 않음 | `TestBotRefusedBeforeDatabase` |
 | 소유 팀의 저장소 | `team_markings()`에서 소유나 구성원의 읽기 권한 중 하나를 보지 않음 | `봇_예약_실행` |
+| 방의 스레드 | `team_markings()`에서 팀의 방이나 구성원 가운데 하나를 보지 않음, `markings_complete()`의 `Thread` 줄을 지움 | `방의_스레드` |
 | 역할 확인의 거부 | 오류를 200으로 돌려줌, 서명이나 호출자를 보지 않음, 기한을 지움 | `TestRoleCheck` |
 | 구성원 조회 실패 때 개인 전송 | `AllCanRead`가 조회 오류를 참으로 돌려주거나 무시함, 빈 구성원의 확인을 지움 | `TestRoom_AllCanRead` |
 | 구성원 조회 실패 때 개인 전송 | `RoomCheck`가 오류를 무시함 | `TestRoomCheck` |

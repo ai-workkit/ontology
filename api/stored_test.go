@@ -174,7 +174,8 @@ func TestStoredQuery(t *testing.T) {
 func TestStoredDefinitions(t *testing.T) {
 	want := map[string]string{
 		"slow-endpoints":     "min_hours -> Endpoint: service method route slow_hours_14d req_per_h error_rate, 500개, 5초",
-		"board-team":         "team -> Team: name slug, 10개, 5초",
+		"board-team":         "team -> Team: name slug channel_id, 10개, 5초",
+		"board-threads":      "channel -> Thread: channel_id thread_ts started_at last_at answered resolved, 1000개, 5초",
 		"board-issues":       "team -> Issue: key title status status_category assignee labels due updated_at url, 1000개, 5초",
 		"board-issue-prs":    "issue -> PullRequest: number title state draft head_sha merged_at closed_at, 100개, 5초",
 		"board-issue-checks": "issue -> CheckRun: name head_sha status conclusion started_at completed_at attempt workflow_ref, 2000개, 5초",

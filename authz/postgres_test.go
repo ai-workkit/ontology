@@ -42,13 +42,14 @@ func TestPostgres(t *testing.T) {
 		"봇_교집합":        testBotScope,
 		"봇_예약_실행":      testBotSchedule,
 		"봇_요청자":        testBotRequester,
+		"방의_스레드":       testThreads,
 		"봇_거부":         testBotRefused,
 		"방":            testRoom,
 		"방의_Slack_ID":  testRoomPeople,
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := env{t, e.api, e.admin, e.config}
-			e.exec(`TRUNCATE repo_access, obj_repo, obj_pull_request, obj_commit, obj_check_run, obj_finding, obj_issue, obj_person, obj_team,
+			e.exec(`TRUNCATE repo_access, channel_access, obj_thread, obj_repo, obj_pull_request, obj_commit, obj_check_run, obj_finding, obj_issue, obj_person, obj_team,
 				obj_alert, obj_doc, obj_incident, obj_ip_block, obj_proposal, proposal_event, action_ref, obj_person_history, obj_pull_request_history,
 				link_check_for, link_finding_on, link_issue_in, link_member_of, link_pr_in, link_repo_owned_by, link_doc_mentions, link_incident_from`)
 			test(e)

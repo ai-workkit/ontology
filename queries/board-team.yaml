@@ -5,6 +5,6 @@ params:
   - {name: team, type: string, description: 팀의 slug}
 type: Team
 where: ['slug={team}']
-properties: [name, slug]
+properties: [name, slug, channel_id]
 max_objects: 10
 timeout_seconds: 5

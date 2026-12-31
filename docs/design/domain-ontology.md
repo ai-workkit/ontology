@@ -58,7 +58,7 @@ ai-workkit이 다루는 업무 대상을 객체 유형과 링크 유형으로 �
 | `Team` | `name`, `slug`, `parent`, `oncall_schedule_ref`, `channel_id` | IdP 그룹 또는 GitHub 팀 | 1시간 / 하루 | `source:idp` |
 | `Unit` | `name`, `kind`(조직 단위), `lead` | 조직도 | 하루 / 하루 | `source:idp` |
 | `Doc` | `kind`(`wiki`, `spec`, `plan`, `runbook`), `title`, `url`, `source_hash`, `canonical`(정본 여부), `stale`(derived) | llm-wiki 저장소, 문서 도구 내보내기 | 10분(push) / 하루 | `source:doc` |
-| `Thread` | `channel_id`, `thread_ts`, `started_at`, `bot_replies`, `resolved` | Slack 이벤트(관문 inbox) | 1분 / 없음(이벤트로만) | `source:slack` |
+| `Thread` | `channel_id`, `thread_ts`, `started_at`, `last_at`, `answered`(처음 쓴 사람이 아닌 사람이 답함), `bot_replies`, `resolved` | Slack 이벤트(관문 inbox)와 `conversations.replies` | 1분 / 없음(이벤트로만) | `source:slack` |
 
 - `Person`은 연락에 필요한 ID만 둔다. 이메일, 전화번호, 직급은 두지 않는다
 - `Thread`는 메시지 본문을 저장하지 않는다. 본문이 필요하면 bot-record의 `bot.input_ref`처럼 가려진 저장 위치를 가리킨다

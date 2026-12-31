@@ -1,7 +1,7 @@
 # 수집기 골격
 
 - 이슈: #14. 근거: ADR-0003, `architecture.md` 「객체 동기화」
-- 알림·장애·배포 수집기: `collect-ops.md`
+- 알림·장애·배포 수집기: `collect-ops.md`. Slack 스레드 수집기: `collect-slack.md`
 - 코드: `collect/core`(골격), `cmd/collector`(프로세스). 출처별 수집기는 `collect/<이름>`에 둠
 - 봇의 실행은 inbox가 아니라 OTLP로 받음. 쓰기 규칙만 이 문서를 따르고 나머지는 `collect-botrun.md`에 있음
 - inbox를 읽는 순서와 잠금은 bot-runtime `docs/design/tasks/rt-inbox.md` 「Go를 쓰지 않는 소비자」, 커서는 같은 저장소 `rt-dedupe.md`의 계약임
@@ -88,6 +88,7 @@
 
 - 수집기 가운데 `access.Source`를 구현한 것(GitHub)이 있으면 같은 프로세스가 워커와 예약 `sync-access`를 함께 띄움. 저장소의 접근 목록을 30분마다 맞춤. 규칙은 `markings.md`
 - inbox를 읽는 쪽과 이 워커 가운데 하나가 멈추면 다른 쪽도 멈추고 프로세스가 오류로 끝남
+- Slack 수집기가 켜져 있으면 방의 구성원 목록을 맞추는 예약 `sync-channels`도 같은 방법으로 띄움(`collect-slack.md`)
 - `collector access`는 한 번 맞추고 끝남. `INBOX_DATABASE_URL`과 Temporal 설정이 필요 없음
 
 ## 구간 재처리
@@ -102,6 +103,7 @@
 | `INBOX_DATABASE_URL` | bot-runtime DB의 주소. 복제본이 아닌 주 서버 |
 | `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`, `TEMPORAL_TLS_*` | Temporal SDK의 환경 설정. 네임스페이스는 `ontology` |
 | `GITHUB_APP_*` | `collect-github.md` 「GitHub App」 |
+| `SLACK_TEAM`, `SLACK_TOKEN_FILE` | `collect-slack.md` 「설정」. 없으면 켜지지 않음 |
 
 - 출처별 값은 수집기의 문서에 있음. 이슈는 `collect-issue.md`
 - 비밀번호는 주소에 적지 않고 `passfile=<파일>`로 줌
