@@ -1388,7 +1388,7 @@ go run ./cmd/retention worker   # 매일 18:00 UTC의 Temporal 예약을 만들�
   - CI의 마지막 단계가 `go run . lint actions`임. bot-guard의 핸들러와 봇 정의가 아직 일부만 있어 대조하지 않음.
   - `defs/actions_test.go`가 액션마다 버전 해시를 고정함. 정의 파일을 고치면 그 값도 함께 고침.
 - 검증 규칙 함수의 Go 구현은 `rules/`, 판정 사례는 `testdata/rules/vectors.json`에 있음.
-  - 지금 구현한 규칙은 `mute_of_alert` 하나임. 나머지와 이 함수를 부르는 제안 API는 이슈 #31에서 더함.
+  - 지금 구현한 규칙은 `mute_of_alert`, `review_of_pr` 둘임. 나머지와 이 함수를 부르는 제안 API는 이슈 #31에서 더함.
 
 ```sh
 go run . lint actions -handlers <파일> -bots <폴더>

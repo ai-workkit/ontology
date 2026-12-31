@@ -49,5 +49,165 @@
       {"link": "mute_of", "from": "mute:1", "to": "alert:b"}
     ],
     "pass": false
+  },
+  {
+    "name": "그 PR에 올린 리뷰",
+    "rule": "review_of_pr",
+    "args": {"review_id": "review_id", "pr": "pr"},
+    "params": {"review_id": "4400", "pr": "pr:a#1"},
+    "objects": [
+      {"type": "Execution", "id": "execution:1", "properties": {"external_ref": "4400"}},
+      {"type": "Proposal", "id": "proposal:1", "properties": {"action_type": "post_review_comment"}}
+    ],
+    "links": [
+      {"link": "execution_of", "from": "execution:1", "to": "proposal:1"},
+      {"link": "proposal_targets", "from": "proposal:1", "to": "pr:a#1"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "다른 PR에 올린 리뷰",
+    "rule": "review_of_pr",
+    "args": {"review_id": "review_id", "pr": "pr"},
+    "params": {"review_id": "4400", "pr": "pr:a#1"},
+    "objects": [
+      {"type": "Execution", "id": "execution:1", "properties": {"external_ref": "4400"}},
+      {"type": "Proposal", "id": "proposal:1", "properties": {"action_type": "post_review_comment"}}
+    ],
+    "links": [
+      {"link": "execution_of", "from": "execution:1", "to": "proposal:1"},
+      {"link": "proposal_targets", "from": "proposal:1", "to": "pr:b#1"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "실행 기록이 없는 리뷰",
+    "rule": "review_of_pr",
+    "args": {"review_id": "review_id", "pr": "pr"},
+    "params": {"review_id": "4401", "pr": "pr:a#1"},
+    "objects": [
+      {"type": "Execution", "id": "execution:1", "properties": {"external_ref": "4400"}},
+      {"type": "Proposal", "id": "proposal:1", "properties": {"action_type": "post_review_comment"}}
+    ],
+    "links": [
+      {"link": "execution_of", "from": "execution:1", "to": "proposal:1"},
+      {"link": "proposal_targets", "from": "proposal:1", "to": "pr:a#1"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "앞부분만 같은 리뷰 ID",
+    "rule": "review_of_pr",
+    "args": {"review_id": "review_id", "pr": "pr"},
+    "params": {"review_id": "440", "pr": "pr:a#1"},
+    "objects": [
+      {"type": "Execution", "id": "execution:1", "properties": {"external_ref": "4400"}},
+      {"type": "Proposal", "id": "proposal:1", "properties": {"action_type": "post_review_comment"}}
+    ],
+    "links": [
+      {"link": "execution_of", "from": "execution:1", "to": "proposal:1"},
+      {"link": "proposal_targets", "from": "proposal:1", "to": "pr:a#1"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "다른 액션이 만든 것",
+    "rule": "review_of_pr",
+    "args": {"review_id": "review_id", "pr": "pr"},
+    "params": {"review_id": "4400", "pr": "pr:a#1"},
+    "objects": [
+      {"type": "Execution", "id": "execution:1", "properties": {"external_ref": "4400"}},
+      {"type": "Proposal", "id": "proposal:1", "properties": {"action_type": "create_issue"}}
+    ],
+    "links": [
+      {"link": "execution_of", "from": "execution:1", "to": "proposal:1"},
+      {"link": "proposal_targets", "from": "proposal:1", "to": "pr:a#1"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "실행이 제안에 이어지지 않음",
+    "rule": "review_of_pr",
+    "args": {"review_id": "review_id", "pr": "pr"},
+    "params": {"review_id": "4400", "pr": "pr:a#1"},
+    "objects": [
+      {"type": "Execution", "id": "execution:1", "properties": {"external_ref": "4400"}},
+      {"type": "Proposal", "id": "proposal:1", "properties": {"action_type": "post_review_comment"}}
+    ],
+    "links": [
+      {"link": "proposal_targets", "from": "proposal:1", "to": "pr:a#1"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "제안이 PR 둘에 이어짐",
+    "rule": "review_of_pr",
+    "args": {"review_id": "review_id", "pr": "pr"},
+    "params": {"review_id": "4400", "pr": "pr:a#1"},
+    "objects": [
+      {"type": "Execution", "id": "execution:1", "properties": {"external_ref": "4400"}},
+      {"type": "Proposal", "id": "proposal:1", "properties": {"action_type": "post_review_comment"}}
+    ],
+    "links": [
+      {"link": "execution_of", "from": "execution:1", "to": "proposal:1"},
+      {"link": "proposal_targets", "from": "proposal:1", "to": "pr:a#1"},
+      {"link": "proposal_targets", "from": "proposal:1", "to": "pr:b#1"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "실행이 제안 둘에 이어짐",
+    "rule": "review_of_pr",
+    "args": {"review_id": "review_id", "pr": "pr"},
+    "params": {"review_id": "4400", "pr": "pr:a#1"},
+    "objects": [
+      {"type": "Execution", "id": "execution:1", "properties": {"external_ref": "4400"}},
+      {"type": "Proposal", "id": "proposal:1", "properties": {"action_type": "post_review_comment"}},
+      {"type": "Proposal", "id": "proposal:2", "properties": {"action_type": "post_review_comment"}}
+    ],
+    "links": [
+      {"link": "execution_of", "from": "execution:1", "to": "proposal:1"},
+      {"link": "proposal_targets", "from": "proposal:1", "to": "pr:a#1"},
+      {"link": "execution_of", "from": "execution:1", "to": "proposal:2"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "같은 ID의 리뷰가 다른 PR에도 있음",
+    "rule": "review_of_pr",
+    "args": {"review_id": "review_id", "pr": "pr"},
+    "params": {"review_id": "4400", "pr": "pr:a#1"},
+    "objects": [
+      {"type": "Execution", "id": "execution:1", "properties": {"external_ref": "4400"}},
+      {"type": "Execution", "id": "execution:2", "properties": {"external_ref": "4400"}},
+      {"type": "Proposal", "id": "proposal:1", "properties": {"action_type": "post_review_comment"}},
+      {"type": "Proposal", "id": "proposal:2", "properties": {"action_type": "post_review_comment"}}
+    ],
+    "links": [
+      {"link": "execution_of", "from": "execution:1", "to": "proposal:1"},
+      {"link": "proposal_targets", "from": "proposal:1", "to": "pr:a#1"},
+      {"link": "execution_of", "from": "execution:2", "to": "proposal:2"},
+      {"link": "proposal_targets", "from": "proposal:2", "to": "pr:b#1"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "철회한 실행이 같은 리뷰 ID를 적음",
+    "rule": "review_of_pr",
+    "args": {"review_id": "review_id", "pr": "pr"},
+    "params": {"review_id": "4400", "pr": "pr:a#1"},
+    "objects": [
+      {"type": "Execution", "id": "execution:1", "properties": {"external_ref": "4400"}},
+      {"type": "Execution", "id": "execution:2", "properties": {"external_ref": "4400"}},
+      {"type": "Proposal", "id": "proposal:1", "properties": {"action_type": "post_review_comment"}},
+      {"type": "Proposal", "id": "proposal:2", "properties": {"action_type": "dismiss_review_comment"}}
+    ],
+    "links": [
+      {"link": "execution_of", "from": "execution:1", "to": "proposal:1"},
+      {"link": "proposal_targets", "from": "proposal:1", "to": "pr:a#1"},
+      {"link": "execution_of", "from": "execution:2", "to": "proposal:2"},
+      {"link": "proposal_targets", "from": "proposal:2", "to": "pr:a#1"}
+    ],
+    "pass": true
   }
 ]
