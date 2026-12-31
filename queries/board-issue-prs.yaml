@@ -1,0 +1,12 @@
+api_version: query.v1
+name: board-issue-prs
+description: 이슈 하나를 해결하는 PR
+params:
+  - {name: issue, type: string, description: 이슈의 GitHub node ID. 객체 ID에서 앞의 issue와 쌍점을 뺀 것}
+type: Issue
+where: ['id=issue:{issue}']
+follow:
+  - {link: pr_fixes, reverse: true}
+properties: [number, title, state, draft, head_sha, merged_at, closed_at]
+max_objects: 100
+timeout_seconds: 5

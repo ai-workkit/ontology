@@ -127,7 +127,7 @@ err = bots.As(ctx, token, authz.ScopeQuery, "open_issues", func(tx pgx.Tx, s aut
 | 그 밖 | 503. 원인은 로그에만 적음 |
 
 - 공개 키의 경로와 `sites`를 설정에서 읽어 `NewBots`에 넘김
-- `POST /v1/proposals`가 이 규칙을 따름(`proposals.md`)
+- `POST /v1/proposals`(`proposals.md`)와 `GET /v1/queries/{이름}`(`stored-queries.md`)이 이 규칙을 따름
 - 제안의 `requested_by`는 `Claims.Subject`로 채움. 본문이 봇을 적었으면 `Claims.CheckBot`으로 견줌
 - `Claims.ApprovalID`가 있으면 그 제안의 `requested_by`가 `Claims.Subject`와 같은지, 승인됐는지 확인
 

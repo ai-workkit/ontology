@@ -186,7 +186,7 @@ func (l *loader) add(file, pointer, code, msg string) {
 	l.problems = append(l.problems, Problem{file, pointer, code, strings.Join(strings.Fields(msg), " ")})
 }
 
-// dir은 폴더 하나의 정의를 이름순으로 읽고, 통과한 파일을 decode에 넘김.
+// dir은 폴더 하나의 정의를 이름순으로 읽고, 통과한 파일을 decode에 넘김. wantKind가 비면 kind가 없는 정의임.
 func (l *loader) dir(dir, wantKind string, decode func(file string, data []byte) error) error {
 	entries, err := fs.ReadDir(l.fsys, dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -210,7 +210,7 @@ func (l *loader) dir(dir, wantKind string, decode func(file string, data []byte)
 			continue
 		}
 		// 스키마를 통과했으므로 최상위는 매핑이고 kind가 있음.
-		if got := doc.(map[string]any)["kind"]; got != wantKind {
+		if got := doc.(map[string]any)["kind"]; wantKind != "" && got != wantKind {
 			l.add(file, "/kind", "kind_mismatch", fmt.Sprintf("%s/에는 kind: %s만 둠", dir, wantKind))
 			continue
 		}

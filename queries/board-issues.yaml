@@ -1,0 +1,14 @@
+api_version: query.v1
+name: board-issues
+description: 팀이 소유한 GitHub 저장소의 끝나지 않은 이슈
+params:
+  - {name: team, type: string, description: 팀의 slug}
+type: Team
+where: ['slug={team}']
+follow:
+  - {link: repo_owned_by, reverse: true}
+  - {link: issue_in, reverse: true, where: [status_category!=done]}
+# reporter는 넣지 않음. assignee는 비었는지 보는 데 씀
+properties: [key, title, status, status_category, assignee, labels, due, updated_at, url]
+max_objects: 1000
+timeout_seconds: 5

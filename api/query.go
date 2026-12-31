@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,15 +54,20 @@ func queryWithin(limit time.Duration, subjects Subjects, set defs.Set, keys map[
 			reply(w, http.StatusOK, answer)
 			return
 		}
-		refused := refusalOf(ctx, err)
-		if refused.status >= http.StatusInternalServerError {
-			log.ErrorContext(ctx, "질의하지 못함", "code", refused.code, "error", err)
-		}
-		reply(w, refused.status, struct {
-			Code   string `json:"code"`
-			Reason string `json:"reason,omitzero"`
-		}{refused.code, refused.reason})
+		refuseQuery(ctx, w, err, log)
 	})
+}
+
+// refuseQuery는 자유 질의와 저장된 질의가 함께 쓰는 거부 응답.
+func refuseQuery(ctx context.Context, w http.ResponseWriter, err error, log *slog.Logger) {
+	refused := refusalOf(ctx, err)
+	if refused.status >= http.StatusInternalServerError {
+		log.ErrorContext(ctx, "질의하지 못함", "code", refused.code, "error", err)
+	}
+	reply(w, refused.status, struct {
+		Code   string `json:"code"`
+		Reason string `json:"reason,omitzero"`
+	}{refused.code, refused.reason})
 }
 
 // refusalOf는 오류를 응답으로 바꿈. DB의 오류 문구는 reason에 넣지 않음.
@@ -74,6 +80,10 @@ func refusalOf(ctx context.Context, err error) refusal {
 		state = e.Code
 	}
 	switch {
+	case untrusted(err):
+		return refusal{status: http.StatusUnauthorized, code: "unauthorized"}
+	case errors.Is(err, authz.ErrBotScope), errors.Is(err, authz.ErrNoRequester):
+		return refusal{status: http.StatusForbidden, code: "query_not_allowed"}
 	case errors.Is(err, authz.ErrUnknownSubject):
 		return refusal{status: http.StatusForbidden, code: "unknown_subject"}
 	case errors.Is(ctx.Err(), context.DeadlineExceeded), state == "57014": // statement_timeout
@@ -82,6 +92,12 @@ func refusalOf(ctx context.Context, err error) refusal {
 		return refusal{status: http.StatusBadRequest, code: "bad_request"}
 	}
 	return refusal{status: http.StatusServiceUnavailable, code: "query_unavailable"}
+}
+
+// untrusted는 봇 토큰을 받지 않은 오류인지 봄.
+func untrusted(err error) bool {
+	return slices.ContainsFunc([]error{authz.ErrTokenUntrusted, authz.ErrTokenExpired, authz.ErrTokenAudience, authz.ErrTokenInvalid},
+		func(target error) bool { return errors.Is(err, target) })
 }
 
 type object struct {
@@ -123,29 +139,33 @@ func answer(ctx context.Context, subjects Subjects, set defs.Set, q ask) (result
 		return nil, err
 	}
 	err = subjects.As(ctx, q.Subject, func(tx pgx.Tx, s authz.Subject) error {
-		if err := limitStatements(ctx, tx); err != nil {
-			return err
-		}
-		st, err := p.statement(s)
-		if err != nil {
-			return err
-		}
-		// 문장이 요청마다 달라 연결의 문장 캐시에 남기지 않음
-		rows, err := tx.Query(ctx, st.sql, append([]any{pgx.QueryExecModeDescribeExec}, st.args...)...)
-		if err != nil {
-			return err
-		}
-		if q.Count != nil {
-			result, err = readCounts(rows)
-		} else {
-			result, err = p.readObjects(rows, st.typ)
-		}
+		result, err = p.run(ctx, tx, s)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+// run은 s에게 보이는 결과를 읽음. tx는 s의 트랜잭션.
+func (p plan) run(ctx context.Context, tx pgx.Tx, s authz.Subject) (any, error) {
+	if err := limitStatements(ctx, tx); err != nil {
+		return nil, err
+	}
+	st, err := p.statement(s)
+	if err != nil {
+		return nil, err
+	}
+	// 문장이 요청마다 달라 연결의 문장 캐시에 남기지 않음
+	rows, err := tx.Query(ctx, st.sql, append([]any{pgx.QueryExecModeDescribeExec}, st.args...)...)
+	if err != nil {
+		return nil, err
+	}
+	if p.ask.Count != nil {
+		return readCounts(rows)
+	}
+	return p.readObjects(rows, st.typ)
 }
 
 // limitStatements는 남은 시간을 DB에도 걺. API가 죽거나 취소 요청이 닿지 않아도 DB가 질의를 멈춤.
@@ -172,7 +192,7 @@ func (p plan) readObjects(rows pgx.Rows, typ string) (objects, error) {
 		if err := rows.Scan(&total, &id, &observed, &stale, &properties, &key); err != nil {
 			return objects{}, err
 		}
-		if total > maxObjects {
+		if total > p.max {
 			return objects{}, errTooManyObjects
 		}
 		if id == nil {

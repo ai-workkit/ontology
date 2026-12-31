@@ -1,0 +1,14 @@
+api_version: query.v1
+name: board-issue-checks
+description: 이슈 하나를 해결하는 열린 PR의 모든 커밋에서 돈 점검
+params:
+  - {name: issue, type: string, description: 이슈의 GitHub node ID. 객체 ID에서 앞의 issue와 쌍점을 뺀 것}
+type: Issue
+where: ['id=issue:{issue}']
+follow:
+  - {link: pr_fixes, reverse: true, where: [state=open]}
+  - {link: pr_contains}
+  - {link: check_for, reverse: true}
+properties: [name, head_sha, status, conclusion, started_at, completed_at, attempt, workflow_ref]
+max_objects: 2000
+timeout_seconds: 5

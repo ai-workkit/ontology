@@ -91,14 +91,17 @@ type plan struct {
 	set   defs.Set
 	ask   ask
 	limit int
+	max   int // 고른 객체가 이보다 많으면 오류
 	loc   *time.Location
 	at    time.Time // 상대 시각을 세는 기준. 첫 쪽의 시각
 	hash  []byte
 	after *cursor // 첫 쪽이면 nil
+	// properties는 응답에 넣을 속성. nil이면 모두
+	properties []string
 }
 
 func newPlan(set defs.Set, q ask, now time.Time) (plan, error) {
-	p := plan{set: set, ask: q, limit: q.Limit, loc: time.UTC, at: now}
+	p := plan{set: set, ask: q, limit: q.Limit, max: maxObjects, loc: time.UTC, at: now}
 	if q.TimeZone != "" {
 		loc, err := time.LoadLocation(q.TimeZone)
 		if err != nil || q.TimeZone == "Local" {
@@ -529,7 +532,10 @@ func (b *builder) page(o defs.Object, last string) (string, error) {
 			after = fmt.Sprintf(" AND (%[1]s %[2]s %[3]s OR %[1]s = %[3]s AND %[4]s OR %[1]s IS NULL)", by, beyond, value, id)
 		}
 	}
-	properties, join := shown(o)
+	properties, join, err := b.shown(o)
+	if err != nil {
+		return "", err
+	}
 	return fmt.Sprintf(`WITH %[1]s,
 found AS MATERIALIZED (SELECT id FROM %[2]s LIMIT %[3]d),
 h AS (SELECT count(*) AS total FROM found),
@@ -537,13 +543,25 @@ page AS (SELECT o.id, %[4]s AS key, row_number() OVER (ORDER BY %[4]s %[5]s NULL
 	FROM h, found f JOIN %[6]s o ON o.id = f.id WHERE h.total <= %[7]d%[8]s ORDER BY n LIMIT %[9]d)
 SELECT h.total, p.id, o.observed_at, %[10]s, row_to_json((SELECT r FROM (SELECT %[11]s) r))::text, p.key::text
 	FROM h LEFT JOIN page p ON true LEFT JOIN %[6]s o ON o.id = p.id%[12]s ORDER BY p.n`,
-		strings.Join(b.with, ",\n"), last, maxObjects+1, by, direction, table(o), maxObjects, after, b.limit+1,
+		strings.Join(b.with, ",\n"), last, b.max+1, by, direction, table(o), b.max, after, b.limit+1,
 		stale(o), properties, join), nil
 }
 
 // shown은 응답에 넣는 속성의 열과 가림 속성을 읽는 조인.
-func shown(o defs.Object) (columns, join string) {
+func (b *builder) shown(o defs.Object) (columns, join string, err error) {
 	var out []string
+	if b.properties != nil {
+		for _, name := range b.properties {
+			if _, common := commonProperties[name]; common {
+				return "", "", bad("properties의 %s는 응답에 따로 있거나 넣지 않는 공통 속성임", name)
+			}
+			if _, err := property(o, name); err != nil {
+				return "", "", err
+			}
+			out = append(out, "o."+ident(name))
+		}
+		return strings.Join(out, ", "), "", nil
+	}
 	for _, name := range slices.Sorted(maps.Keys(o.Properties)) {
 		p := o.Properties[name]
 		if _, common := commonProperties[name]; common || p.Deprecated {
@@ -559,7 +577,7 @@ func shown(o defs.Object) (columns, join string) {
 			out = append(out, "NULL AS "+ident(name))
 		}
 	}
-	return strings.Join(out, ", "), join
+	return strings.Join(out, ", "), join, nil
 }
 
 // count는 단계 last의 객체를 열의 값마다 세는 문장. 열이 없으면 언제나 한 줄임.

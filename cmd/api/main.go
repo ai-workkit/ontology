@@ -75,6 +75,7 @@ type settings struct {
 	keys             map[string][]reqauth.Key
 	set              defs.Set
 	actions          map[string]defs.Action
+	stored           api.Stored
 	config           rules.Config
 	botKeys          []byte
 	gate             *proposals.Gate
@@ -108,7 +109,11 @@ func readSettings() (settings, error) {
 	if s.keys, err = readKeys(keys); err != nil {
 		return settings{}, fmt.Errorf("ONTOLOGY_CALLER_KEYS_FILE: %w", err)
 	}
-	if s.set, s.actions, err = readDefinitions(cmp.Or(os.Getenv("ONTOLOGY_DEFINITIONS_DIR"), ".")); err != nil {
+	definitions := cmp.Or(os.Getenv("ONTOLOGY_DEFINITIONS_DIR"), ".")
+	if s.set, s.actions, err = readDefinitions(definitions); err != nil {
+		return settings{}, fmt.Errorf("ONTOLOGY_DEFINITIONS_DIR: %w", err)
+	}
+	if s.stored, err = readQueries(definitions, s.set); err != nil {
 		return settings{}, fmt.Errorf("ONTOLOGY_DEFINITIONS_DIR: %w", err)
 	}
 	if s.config, err = readConfig(config); err != nil {
@@ -162,15 +167,28 @@ func readKeys(path string) (map[string][]reqauth.Key, error) {
 	return keys, nil
 }
 
-func readDefinitions(dir string) (defs.Set, map[string]defs.Action, error) {
-	validator := func(name string) (*defs.Validator, error) {
-		schema, err := os.ReadFile(filepath.Join(dir, "schema", name))
-		if err != nil {
-			return nil, err
-		}
-		return defs.NewValidator(schema)
+func validator(dir, name string) (*defs.Validator, error) {
+	schema, err := os.ReadFile(filepath.Join(dir, "schema", name))
+	if err != nil {
+		return nil, err
 	}
-	objects, err := validator("ontology.v1.json")
+	return defs.NewValidator(schema)
+}
+
+func readQueries(dir string, set defs.Set) (api.Stored, error) {
+	v, err := validator(dir, "query.v1.json")
+	if err != nil {
+		return api.Stored{}, err
+	}
+	queries, err := v.LoadQueries(os.DirFS(dir))
+	if err != nil {
+		return api.Stored{}, err
+	}
+	return api.NewStored(set, queries)
+}
+
+func readDefinitions(dir string) (defs.Set, map[string]defs.Action, error) {
+	objects, err := validator(dir, "ontology.v1.json")
 	if err != nil {
 		return defs.Set{}, nil, err
 	}
@@ -178,7 +196,7 @@ func readDefinitions(dir string) (defs.Set, map[string]defs.Action, error) {
 	if err != nil {
 		return defs.Set{}, nil, err
 	}
-	actions, err := validator("action_type.v1.json")
+	actions, err := validator(dir, "action_type.v1.json")
 	if err != nil {
 		return defs.Set{}, nil, err
 	}
@@ -252,6 +270,7 @@ func routes(p pools, s settings, log *slog.Logger) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ONTOLOGY_BOT_KEYS_FILE: %w", err)
 	}
+	mux.Handle("GET /v1/queries/{name}", api.StoredQuery(bots, s.stored, log))
 	submitter, err := proposals.NewSubmitter(bots, p.queries, s.set, s.actions, s.config, s.gate)
 	if err != nil {
 		return nil, fmt.Errorf("ONTOLOGY_ACTION_CONFIG_FILE: %w", err)

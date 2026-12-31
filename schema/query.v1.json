@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ai-workkit/ontology/schema/query.v1.json",
+  "title": "query.v1 저장된 질의 정의",
+  "type": "object",
+  "required": ["api_version", "name", "description", "type", "properties", "max_objects", "timeout_seconds"],
+  "additionalProperties": false,
+  "properties": {
+    "api_version": {"const": "query.v1"},
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$"},
+    "description": {"$ref": "#/$defs/line"},
+    "params": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/param"}},
+    "type": {"$ref": "#/$defs/type_name"},
+    "where": {"$ref": "#/$defs/conditions"},
+    "follow": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["link"],
+        "additionalProperties": false,
+        "properties": {
+          "link": {"$ref": "#/$defs/name"},
+          "reverse": {"const": true},
+          "to": {"$ref": "#/$defs/type_name"},
+          "depth": {"type": "integer", "minimum": 1, "maximum": 4},
+          "where": {"$ref": "#/$defs/conditions"}
+        }
+      }
+    },
+    "order": {"type": "string", "pattern": "^-?[a-z][a-z0-9_]{0,62}$"},
+    "properties": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},
+    "max_objects": {"type": "integer", "minimum": 1, "maximum": 10000},
+    "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 10}
+  },
+  "$defs": {
+    "param": {
+      "type": "object",
+      "required": ["name", "type", "description"],
+      "properties": {"type": {"enum": ["string", "int"]}},
+      "if": {"required": ["type"], "properties": {"type": {"const": "int"}}},
+      "then": {
+        "required": ["min", "max"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"$ref": "#/$defs/param_name"}, "type": true, "description": {"$ref": "#/$defs/line"},
+          "min": {"$ref": "#/$defs/safe_int"},
+          "max": {"$ref": "#/$defs/safe_int"},
+          "default": {"$ref": "#/$defs/safe_int"}
+        }
+      },
+      "else": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {"$ref": "#/$defs/param_name"}, "type": true, "description": {"$ref": "#/$defs/line"}
+        }
+      }
+    },
+    "conditions": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/line"}},
+    "param_name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$"},
+    "type_name": {"type": "string", "maxLength": 32, "pattern": "^([A-Z][a-z0-9]+)+$"},
+    "safe_int": {"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+    "line": {"type": "string", "pattern": "^[^\\p{Cc}]*[^\\p{Cc}\\s][^\\p{Cc}]*$"}
+  }
+}

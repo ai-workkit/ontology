@@ -168,6 +168,7 @@ list Endpoint[slow_hours_14d>=24, p50_ms_by_hour.max>=300]
 
 - `slow_hours_14d`는 최근 14일 가운데 p50이 300ms 이상이고 요청이 10건 이상인 시간 수다. 기준은 ops-board `rules/slow.yaml`이 원본이고 온톨로지는 ops-board가 내보낸 시간별 값에 그 기준을 적용해 계산한다(`collector-endpoint.md`)
 - 이미 이슈 제안이 있는 엔드포인트를 빼서 같은 후보를 두 번 올리지 않는다
+- 저장된 질의 `slow-endpoints`로 있다. 이슈 제안이 있는 것을 빼는 조건은 아직 없다(`stored-queries.md` 「만들지 못한 것」)
 
 ### 영향 범위 추적
 
@@ -193,6 +194,7 @@ for Person in Team[slug=$team] <-member_of-:
   Proposal[requested_by=Person or approver=Person, status=pending]
 ```
 
+- 저장된 질의는 사람이 아니라 팀과 이슈 단위로 둔다(`board-team`, `board-issues`, `board-issue-prs`, `board-issue-checks`). 개인 순위를 만들지 않기 위해서다. `BotRun`에는 요청자와 시작 시각이 없다
 - 보드의 「했다」 행은 위 객체에서 나온 사실만 쓴다. 모델은 이 결과를 글로 옮기기만 하고 문장마다 근거 객체 ID를 단다(work-bot 현황판 이슈와 같은 규칙)
 
 ## software-factory 저널과의 관계
@@ -200,3 +202,4 @@ for Person in Team[slug=$team] <-member_of-:
 - 지금 `ontology` 저장소의 `task`, `run`, `step`, `context`, `check`는 software-factory 저널 표를 그대로 읽는다
 - 새 정의에서는 `run`을 `BotRun(bot=software-factory)`으로, `task`를 `Issue`로 옮기고 `step`은 BotRun의 자식 span으로 둔다. 대응은 bot-record `docs/sf-journal-mapping.md`의 변환을 그대로 쓴다
 - 기존 CLI 질의(`list run outcome=escalated` 등)는 새 질의 API 위에서 같은 결과를 내야 한다. 회귀 테스트로 둔다(질의 회귀 테스트 이슈)
+- `schema.yaml`의 저장된 질의는 위 대응이 생길 때까지 CLI에 남긴다. 질의마다 무엇이 없는지는 `stored-queries.md`에 있다
