@@ -9,5 +9,7 @@ properties:
   channel_id: {type: string, writer: source:slack}
   thread_ts: {type: string, writer: source:slack}
   started_at: {type: timestamp, writer: source:slack}
+  last_at: {type: timestamp, writer: source:slack}
+  answered: {type: bool, writer: source:slack}
   bot_replies: {type: int, writer: source:slack}
   resolved: {type: bool, writer: source:slack}

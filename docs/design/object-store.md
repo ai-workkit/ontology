@@ -28,6 +28,8 @@
 | `migrations/0029_daily_counts.sql` | 하루의 `BotRun`과 `Proposal`을 봇별로 세는 함수 `daily_counts()`와 `bot_run_span (started_at)`의 인덱스. `daily-counts.md` |
 | `migrations/0030_evidence_links.sql` | 링크 표 `link_proposal_evidence`, `link_execution_created`와 두 링크를 잇는 함수와 트리거, 이미 있는 기록의 링크. `proposals.md` 「근거와 만든 객체의 링크」 |
 | `migrations/0031_grants.sql` | 두 링크의 권한과 행 보안 |
+| `migrations/0032_threads.sql` | `Thread`의 `last_at`, `answered`와 방의 구성원 목록 `channel_access`, `channel:` 표지. `collect-slack.md`. `channel_access`는 이력과 `sql/grants.sql`의 대상이 아님 |
+| `migrations/0033_grants.sql` | `Thread`의 새 열의 권한 |
 | `sql/grants.sql` | 지금 정의의 권한과 행 보안의 정책 전체. PR에서 권한의 차이를 읽는 자리 |
 | `store/objects.go`, `cmd/grants-gen` | 정의에서 `sql/grants.sql`을 만듦 |
 | `actionlog/`, `cmd/action-log` | 연쇄를 검사하는 패키지와 명령 |
@@ -87,9 +89,9 @@ SELECT (jsonb_populate_record(NULL::obj_repo, state)).* FROM object_history('obj
 
 | 역할 | 읽는 것 |
 |---|---|
-| `ontology_api` | 주체가 표지를 통과하는 객체, 그 링크와 `proposal_event`. 주체를 정하지 않으면 0행. 이력은 `object_history()`, `Person`의 가림 열은 `person_accounts()`로만 읽음. `Commit.author_login`과 `PullRequest.author`는 못 읽음. 연쇄 표와 `repo_access`는 못 읽음 |
+| `ontology_api` | 주체가 표지를 통과하는 객체, 그 링크와 `proposal_event`. 주체를 정하지 않으면 0행. 이력은 `object_history()`, `Person`의 가림 열은 `person_accounts()`로만 읽음. `Commit.author_login`과 `PullRequest.author`는 못 읽음. 연쇄 표, `repo_access`, `channel_access`는 못 읽음 |
 | `ontology_derive` | 객체와 링크. 가림 표지(`pii` 등)가 붙은 열은 뺌 |
-| `ontology_sync_<수집기>` | 자기가 쓰는 표. `ontology_sync_ops_board`는 `endpoint_window`, `endpoint_hour`도 읽고 씀. `ontology_sync_botrun`은 `bot_run_span`도 읽고 더함. `ontology_sync_github`와 `ontology_sync_issue`는 함수 `person_by_github_login()`과 `people_by_account()`로 `Person`의 ID만 찾고 도구 ID는 읽지 못함. `ontology_sync_github`는 `repo_access`의 `repo`와 `read_at`도 읽고, 쓰기는 `save_repo_access()`로만 함 |
+| `ontology_sync_<수집기>` | 자기가 쓰는 표. `ontology_sync_ops_board`는 `endpoint_window`, `endpoint_hour`도 읽고 씀. `ontology_sync_botrun`은 `bot_run_span`도 읽고 더함. `ontology_sync_github`와 `ontology_sync_issue`는 함수 `person_by_github_login()`과 `people_by_account()`로 `Person`의 ID만 찾고 도구 ID는 읽지 못함. `ontology_sync_github`는 `repo_access`의 `repo`와 `read_at`도 읽고, 쓰기는 `save_repo_access()`로만 함. `ontology_sync_slack`은 `channel_access`를 읽지 못하고 `save_channel_access()`로만 씀 |
 | `ontology_analyst` | 표지가 없는 객체와 그 링크. 가림 열, 이력, `proposal_event`는 못 읽음 |
 
 - `action`을 `ontology_api`로 정한 이유: 액션 결과를 쓰는 역할이 따로 없고, 제안과 실행 결과가 모두 온톨로지 API로 들어옴

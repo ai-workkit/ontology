@@ -364,7 +364,7 @@ func testSchedule(e env) {
 	stop()
 
 	// 같은 정의로 다시 띄우면 고치지 않음
-	if err := ensureSchedule(e.Context(), server.Client(), client.DefaultNamespace); err != nil {
+	if err := ensureSchedule(e.Context(), server.Client(), client.DefaultNamespace, ID); err != nil {
 		e.Fatal(err)
 	}
 	if at := describe().Info.LastUpdateAt; at.Unix() > 0 {

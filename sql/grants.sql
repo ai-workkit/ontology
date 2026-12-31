@@ -212,8 +212,8 @@ SELECT keep_policy('obj_team', 'work', 'FOR ALL TO ontology_derive, ontology_syn
 
 GRANT SELECT ON obj_thread TO ontology_analyst, ontology_api, ontology_derive;
 GRANT SELECT,
-    INSERT ("bot_replies", "channel_id", "deleted_at", "id", "markings", "observed_at", "resolved", "source_system", "source_version", "started_at", "thread_ts"),
-    UPDATE ("bot_replies", "channel_id", "deleted_at", "markings", "observed_at", "resolved", "source_system", "source_version", "started_at", "thread_ts")
+    INSERT ("answered", "bot_replies", "channel_id", "deleted_at", "id", "last_at", "markings", "observed_at", "resolved", "source_system", "source_version", "started_at", "thread_ts"),
+    UPDATE ("answered", "bot_replies", "channel_id", "deleted_at", "last_at", "markings", "observed_at", "resolved", "source_system", "source_version", "started_at", "thread_ts")
     ON obj_thread TO ontology_sync_slack;
 SELECT keep_policy('obj_thread', 'analyst', 'FOR SELECT TO ontology_analyst USING (markings = ''{}'' AND (EXISTS (SELECT FROM unnest(markings) m WHERE starts_with(m, ''repo:'')) OR id_repo(id) IN (SELECT open_repos()) OR markings_complete(id, markings)))');
 SELECT keep_policy('obj_thread', 'api', 'FOR ALL TO ontology_api USING (markings <@ (SELECT passed_markings()) AND (EXISTS (SELECT FROM unnest(markings) m WHERE starts_with(m, ''repo:'')) OR id_repo(id) IN (SELECT open_repos()) OR markings_complete(id, markings))) WITH CHECK (true)');

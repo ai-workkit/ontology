@@ -1,0 +1,11 @@
+api_version: query.v1
+name: board-threads
+description: 팀 방에서 최근 7일 안에 글이 올라온 스레드. 글의 내용은 없음
+params:
+  - {name: channel, type: string, description: 방의 ID. board-team의 channel_id}
+type: Thread
+where: ['channel_id={channel}', 'last_at>=7d']
+# resolved는 아직 채우는 수집기가 없어 늘 비어 있음. 답이 있는지는 answered로 봄
+properties: [channel_id, thread_ts, started_at, last_at, answered, resolved]
+max_objects: 1000
+timeout_seconds: 5

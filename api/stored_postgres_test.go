@@ -36,6 +36,7 @@ func TestStoredQueriesPostgres(t *testing.T) {
 	tests := map[string]func(storedEnv){
 		"느린_엔드포인트":  testSlowEndpoints,
 		"업무_보드":     testBoard,
+		"업무_보드의_방":  testBoardThreads,
 		"볼_수_없는_객체": testStoredHidden,
 		"결과_상한":     testStoredLimit,
 		"시간_상한":     testStoredTimeout,
@@ -47,7 +48,7 @@ func TestStoredQueriesPostgres(t *testing.T) {
 			e := storedEnv{env: env{t, api, admin, authz.NewDecider(api, roles)}, key: key, queries: storedDefinitions(t)}
 			e.exec(`DO $$ DECLARE t regclass; BEGIN
 				FOR t IN SELECT oid FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relispartition
-					AND (relname ~ '^(obj|link)_' AND relname !~ '_(proposal|approval|execution|outcome)' OR relname = 'repo_access')
+					AND (relname ~ '^(obj|link)_' AND relname !~ '_(proposal|approval|execution|outcome)' OR relname IN ('repo_access', 'channel_access'))
 				LOOP EXECUTE format('TRUNCATE %s', t); END LOOP; END $$`)
 			var err error
 			if e.bots, err = authz.NewBots(e.decider, key.public, []string{"slack:T1"}); err != nil {
@@ -156,7 +157,7 @@ func testBoard(e storedEnv) {
 	e.finds("board-issue-checks?issue=I_1", "a/1")
 	// 사람과 가림 속성은 응답에 자리가 없음. 담당자는 비었는지 볼 수 있음
 	for query, want := range map[string]string{
-		"board-team?team=a":            "name slug",
+		"board-team?team=a":            "channel_id name slug",
 		"board-issues?team=a":          "assignee due key labels status status_category title updated_at url",
 		"board-issue-prs?issue=I_1":    "closed_at draft head_sha merged_at number state title",
 		"board-issue-checks?issue=I_1": "attempt completed_at conclusion head_sha name started_at status workflow_ref",
@@ -164,6 +165,29 @@ func testBoard(e storedEnv) {
 		if got := strings.Join(slices.Sorted(maps.Keys(e.found(query).Objects[0].Properties)), " "); got != want {
 			e.Errorf("%s의 속성 %q, 기대값 %q", query, got, want)
 		}
+	}
+}
+
+func testBoardThreads(e storedEnv) {
+	e.requester("person:out", "U2")
+	e.object("team", "team:a", "{}", `{"slug": "a", "name": "가", "channel_id": "C1"}`)
+	if got := e.found("board-team?team=a").Objects[0].Properties["channel_id"]; got != "C1" {
+		e.Errorf("팀의 방 %v", got)
+	}
+	for id, days := range map[string]int{"C1/new": 6, "C1/old": 8, "C2/new": 0} {
+		channel, _, _ := strings.Cut(id, "/")
+		e.object("thread", "thread:"+id, "{channel:"+channel+"}", fmt.Sprintf(`{"channel_id": %q, "thread_ts": "1", "answered": false, "last_at": %q}`,
+			channel, time.Now().AddDate(0, 0, -days).Format(time.RFC3339)))
+	}
+	e.exec("INSERT INTO channel_access SELECT c, '{person:1}', now() FROM unnest('{channel:C1,channel:C2}'::text[]) c")
+	e.finds("board-threads?channel=C1", "C1/new")
+	if got := strings.Join(slices.Sorted(maps.Keys(e.found("board-threads?channel=C1").Objects[0].Properties)), " "); got != "answered channel_id last_at resolved started_at thread_ts" {
+		e.Errorf("속성 %q", got)
+	}
+	// 방 밖의 사람은 스레드가 없는 방과 같은 답을 받음
+	_, hidden := e.ask("U2", "board-threads?channel=C1", nil)
+	if _, none := e.ask("U2", "board-threads?channel=C9", nil); hidden != none || strings.Contains(hidden, "thread:") {
+		e.Errorf("방 밖의 사람이 받은 답 %s, 없는 방 %s", hidden, none)
 	}
 }
 

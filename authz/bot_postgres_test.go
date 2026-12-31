@@ -164,3 +164,59 @@ func testBotRefused(e env) {
 		e.Errorf("f의 오류 대신 %v", err)
 	}
 }
+
+// 스레드는 그 방의 구성원에게만 보임. 예약 실행은 소유 팀이나 상위 팀의 방이고 구성원이 들어 있을 때만 봄.
+func testThreads(e env) {
+	e.team("team:company", nil)
+	e.team("team:docs", "team:company")
+	e.team("team:writers", "team:docs")
+	e.team("team:other", nil)
+	e.member("person:in", "team:writers")
+	e.member("person:out", "team:docs")
+	for channel, team := range map[string]string{"C1": "docs", "C2": "company", "C3": "other"} {
+		e.exec("UPDATE obj_team SET channel_id = $1 WHERE id = $2", channel, "team:"+team)
+		e.object("thread", "thread:"+channel+"/1", "{channel:"+channel+"}")
+		e.exec("INSERT INTO channel_access VALUES ($1, '{person:in}', now())", "channel:"+channel)
+	}
+	e.object("thread", "thread:C4/1", "{channel:C4}") // 구성원을 모르는 방
+	e.object("thread", "thread:C1/bare", "{}")        // 방의 표지가 빠짐
+	e.object("thread", "thread:C1/team", "{team:docs}")
+	e.object("thread", "thread:C1/closed", "{channel:C1,security}")
+	const threads = "SELECT id FROM obj_thread"
+	all := []string{"thread:C1/1", "thread:C2/1", "thread:C3/1"}
+	see := func(what string, tx pgx.Tx, s Subject, want []string) {
+		e.Helper()
+		e.same(what, e.rows(tx, threads), want)
+		e.same(what+"의 거름", e.rows(e.admin, "SELECT o.id FROM obj_thread o WHERE "+s.Filter("o", 1), s.Markings()), want)
+	}
+	e.as("person:in", func(tx pgx.Tx, s Subject) { see("방의 구성원", tx, s, all) })
+	e.as("person:out", func(tx pgx.Tx, s Subject) { see("방 밖의 사람", tx, s, nil) })
+	e.asBot(asked("github:person:in", "internal"), func(tx pgx.Tx, s Subject, _ Claims) { see("구성원이 요청한 봇", tx, s, all) })
+	e.asBot(asked("github:person:out", "internal"), func(tx pgx.Tx, s Subject, _ Claims) { see("방 밖의 사람이 요청한 봇", tx, s, nil) })
+	if err := NewDecider(e.api, e.config).As(e.Context(), "person:in", func(tx pgx.Tx, _ Subject) error {
+		if err := SeeAll(e.Context(), tx); err != nil {
+			return err
+		}
+		e.same("제안을 판정하는 주체", e.rows(tx, threads), append([]string{"thread:C1/closed"}, all...))
+		return nil
+	}); err != nil {
+		e.Fatal(err)
+	}
+
+	owner := func(what string, want []string) {
+		e.Helper()
+		claims := withoutRequester("schedule")
+		claims["owner"], claims["data_scope"] = "docs", "internal"
+		e.asBot(claims, func(tx pgx.Tx, s Subject, _ Claims) { see(what, tx, s, want) })
+	}
+	owned := []string{"thread:C1/1", "thread:C2/1"}
+	owner("자기 팀과 상위 팀의 방", owned)
+	e.exec("UPDATE channel_access SET readers = '{person:stranger}' WHERE channel = 'channel:C1'")
+	owner("구성원이 없는 방", owned[1:])
+	e.exec("UPDATE obj_person SET active = false WHERE id = 'person:in'")
+	owner("퇴사한 구성원만 있는 방", nil)
+	e.exec("UPDATE obj_person SET active = true WHERE id = 'person:in'")
+	e.exec("UPDATE channel_access SET read_at = now() - interval '25 hours'")
+	owner("오래된 구성원 목록", nil)
+	e.as("person:in", func(tx pgx.Tx, s Subject) { see("오래된 목록의 구성원", tx, s, nil) })
+}

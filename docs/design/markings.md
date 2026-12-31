@@ -3,6 +3,7 @@
 - 이슈: #23. 근거: ADR-0003 「권한」, `architecture.md` 「객체 단위 권한: 표지」. 정한 이유와 한계는 `tasks/on-markings.md`
 - 코드: `authz`(표지), `collect/access`(동기화와 예약), `collect/github/access.go`(GitHub 읽기), `cmd/collector/access.go`(명령), `migrations/0012_repo_access.sql`(표와 DB 함수)
 - `BotRun`, `Deploy`, `Endpoint`, `Alert`, `Incident`, `Doc`의 표지는 각 수집기가 정한 값을 그대로 씀
+- `Thread`의 표지 `channel:<방 ID>`와 방의 구성원 목록은 `collect-slack.md`
 
 ## 표지의 계산
 
@@ -31,11 +32,12 @@
 | 순서 | 상황 | 결과 |
 |---|---|---|
 | 1 | `markings`가 NULL | 거짓 |
-| 2 | 위 표에 없는 유형 | 참 |
-| 3 | `repo:` 표지가 하나라도 있음 | 참 |
-| 4 | Jira 이슈(`obj_issue.tracker`가 `jira`) | 참 |
-| 5 | 24시간 안에 읽은 `repo_access`와 `obj_repo`가 모두 공개이고 저장소가 지워지지 않음 | 참 |
-| 6 | 그 밖(비공개, 저장소를 모름, 24시간 안에 확인하지 못함) | 거짓 |
+| 2 | `Thread` | `channel:` 표지가 있으면 참, 없으면 거짓 |
+| 3 | 위 표에 없는 유형 | 참 |
+| 4 | `repo:` 표지가 하나라도 있음 | 참 |
+| 5 | Jira 이슈(`obj_issue.tracker`가 `jira`) | 참 |
+| 6 | 24시간 안에 읽은 `repo_access`와 `obj_repo`가 모두 공개이고 저장소가 지워지지 않음 | 참 |
+| 7 | 그 밖(비공개, 저장소를 모름, 24시간 안에 확인하지 못함) | 거짓 |
 
 - 거짓인 객체는 구성원에게도 보이지 않음. 다음 실행이 표지를 붙이면 다시 보임
 - 새 공개 저장소의 객체는 첫 동기화가 끝날 때까지 많아야 1시간 동안 보이지 않음
@@ -53,7 +55,7 @@
 | `save_repo_access(repo, visibility, logins, read_at)` | `ontology_sync_github` | 이어진 사람의 수. 더 늦게 읽은 목록이 이미 있으면 NULL |
 | `mark_private_objects()` | `ontology_sync_github` | 표지를 붙인 객체의 수 |
 | `markings_complete(object, markings)` | `ontology_api`, `ontology_analyst` | 참, 거짓 |
-| `person_markings(person)` | `ontology_api` | 통과하는 `repo:`·`team:` 표지. 하위 팀의 구성원은 상위 팀도 통과. 모르는 사람, 비활성, 가명 처리한 사람은 NULL |
+| `person_markings(person)` | `ontology_api` | 통과하는 `repo:`·`team:`·`channel:` 표지. 하위 팀의 구성원은 상위 팀도 통과. 모르는 사람, 비활성, 가명 처리한 사람은 NULL |
 
 - `repo_access.readers`는 어느 서비스 역할도 읽지 못함
 

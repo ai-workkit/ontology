@@ -22,6 +22,7 @@ import (
 	"ontology/collect/access"
 	"ontology/collect/core"
 	"ontology/collect/resync"
+	"ontology/collect/thread"
 )
 
 // sources는 이 이미지에 든 수집기를 만드는 함수. 수집기마다 파일 하나(github.go 등)를 두고 그 init에서 더함.
@@ -85,6 +86,11 @@ func collect(ctx context.Context, stderr io.Writer) error {
 	for _, source := range built {
 		if readers, ok := source.(access.Source); ok {
 			runs = append(runs, func(ctx context.Context) error { return access.Run(ctx, c, namespace, objects, readers, log) })
+		}
+		if rooms, ok := source.(*thread.Source); ok {
+			runs = append(runs, func(ctx context.Context) error {
+				return access.RunList(ctx, c, namespace, thread.AccessID, func(ctx context.Context) (any, error) { return rooms.SyncAccess(ctx, objects, log) })
+			})
 		}
 	}
 	return together(ctx, runs...)

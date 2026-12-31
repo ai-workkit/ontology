@@ -137,9 +137,12 @@ branches:
 | `board-issue-prs` | `issue`(GitHub node ID) | 그 이슈를 `pr_fixes`로 해결하는 `PullRequest` | work-bot#15 |
 | `board-issue-checks` | `issue`(GitHub node ID) | 그 이슈를 해결하는 열린 PR의 모든 커밋에서 돈 `CheckRun` | work-bot#15 |
 | `impact` | `fingerprint`, `fired_ms`, `hops`(1~4, 없으면 4) | 알림 하나의 앞 단계와 뒤 단계. 아래 「영향 범위」 | #35 |
+| `board-threads` | `channel`(`board-team`의 `channel_id`) | 그 방에서 최근 7일 안에 글이 올라온 `Thread`. 글의 내용은 없음 | work-bot#15 |
 
 - `issue`는 객체 ID에서 `issue:`를 뺀 것. 프록시가 `:`를 보내지 못함
 - 업무 보드는 이슈와 팀 단위. 사람별로 묶는 질의를 두지 않고 `reporter`는 응답에 넣지 않음. `assignee`는 비었는지 보는 데 씀
+- `board-threads`는 그 방의 구성원에게만 답함. 방 밖의 사람이 받는 빈 목록은 스레드가 없는 방과 같음(`collect-slack.md`)
+- `board-threads`의 `resolved`는 늘 비어 있음. 답이 있는지는 `answered`로 봄
 - Jira 이슈에는 `issue_in`이 없어 `board-issues`에 들지 않음
 
 ### 처리 중인 엔드포인트
@@ -182,7 +185,7 @@ branches:
 | 필요한 것 | 없는 것 |
 |---|---|
 | ops-board의 후보 규칙(업무일 14일 가운데 N일)을 그대로 옮기기 | 하루치 p50. 하루 p50은 시간별 p50으로 계산할 수 없고 ops-board의 스케치를 합쳐야 함. `Endpoint`에는 시간별 값만 있음 |
-| 업무 보드의 팀 방 스레드 | `Thread`를 쓰는 수집기. 유형과 속성은 있지만 행이 없어 늘 빈 목록이 됨. 「스레드가 없음」으로 읽히므로 두지 않음 |
+| 해결된 스레드를 가리기 | `Thread.resolved`를 채우는 출처. 해결을 어떻게 표시할지(반응, 봇의 버튼) 정해지지 않음 |
 
 ## CLI의 저장된 질의
 

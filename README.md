@@ -1253,6 +1253,7 @@ $ bin/ontology -d <저널> check
   - `collect/endpoint`: ops-board의 골든 파일과 고정 입력으로 `Endpoint`의 객체와 파생 속성을 확인함.
   - `collect/idp`: 그룹 파일에 맞추기, 인원 감소의 거부, 퇴사자의 가명 처리 뒤에도 액션 기록이 이어지는지를 확인함.
   - `collect/ops`: 알림의 해소, 재대조, 게이트웨이와 다른 차단의 표시, inbox에서 객체까지의 지연을 확인함.
+  - `collect/thread`: 가짜 Slack 서버로 스레드가 한 번만 생기는지, 방에 없는 사람에게 보이지 않는지, 글의 내용이 남지 않는지를 확인함.
   - `collect/reconcile`: 놓친 웹훅을 예약된 재대조가 고치는지, 일부만 읽은 목록으로 지우지 않는지를 실제 Temporal 서버로 확인함.
   - `collect/schedule`: 정의가 같은 예약을 고치지 않는지, 고치는 사이에 사람이 멈춘 상태가 남는지를 Temporal 서버의 두 예약 구현에서 확인함.
   - `collect/resync`: 구간의 재처리, 보관 30일 밖의 전체 재대조, 수집기의 커서가 그대로인지를 `ontology resync` 명령으로 확인함.
@@ -1337,6 +1338,7 @@ go run ./cmd/collector endpoint          # ops-board가 내보낸 시간별 지�
 - GitHub의 저장소, PR, 커밋, 체크를 읽음(`docs/design/collect-github.md`). 읽기 전용 GitHub App의 설정이 없으면 시작하지 않음.
 - GitHub과 Jira의 이슈를 읽음. 둘 다 설정하지 않으면 시작하지 않음. 설정과 `reconcile-issue`의 동작은 `docs/design/collect-issue.md`에 있음.
 - 알림, 장애, 배포 수집기는 출처의 환경 변수가 있을 때 켜짐.
+- Slack 스레드 수집기는 `SLACK_TEAM`이 있을 때 켜짐. 글의 내용은 저장하지 않고 스레드는 그 방의 구성원에게만 보임(`docs/design/collect-slack.md`).
 - `reconcile`은 놓친 웹훅과 지워진 객체를 찾아 고치고, 고친 수를 `ontology_reconcile_drift_total`로 OTLP 주소에 보냄. 주기와 설정은 `docs/design/reconcile.md`에 있음.
 - `go run ./cmd/collector reconcile-ops`는 알림, 장애, 배포를 한 번 재대조하고 게이트웨이의 차단 목록과 다른 `IpBlock`을 표시함(`docs/design/collect-ops.md`).
 - `endpoint`는 `Endpoint` 객체와 `p50_ms_by_hour`, `slow_hours_14d` 같은 파생 속성을 씀. 환경 변수, 종료 코드마다 할 일은 `docs/design/collector-endpoint.md`에 있음.
@@ -1379,6 +1381,7 @@ go run ./cmd/collector access
 - 저장소마다 읽을 수 있는 사람의 목록을 GitHub과 한 번 맞추고, 비공개 저장소의 객체에 빠진 표지를 붙임. 인자 없이 띄운 `collector`가 30분마다 하는 일과 같음. 첫 설치와 급한 회수에 씀.
 - 종료 코드: 모두 맞췄으면 0, 맞추지 못한 저장소가 있으면 1, 잘못된 인자는 2, 저장소의 목록이나 DB를 읽고 쓰지 못하면 3.
 - 표지의 규칙과 실패했을 때의 동작은 `docs/design/markings.md`에 있음.
+- `go run ./cmd/collector slack-access`는 Slack 방의 구성원 목록을 같은 방법으로 한 번 맞춤. 종료 코드의 뜻도 같음.
 
 #### 보관 기간 정리
 
