@@ -1252,6 +1252,7 @@ $ bin/ontology -d <저널> check
   - `collect/botrun`: 나뉘거나 겹쳐서 온 span이 `BotRun` 하나로 합쳐지는지, 값 오류에 503으로 답하지 않는지 확인함.
   - `collect/endpoint`: ops-board의 골든 파일과 고정 입력으로 `Endpoint`의 객체와 파생 속성을 확인함.
   - `collect/idp`: 그룹 파일에 맞추기, 인원 감소의 거부, 퇴사자의 가명 처리 뒤에도 액션 기록이 이어지는지를 확인함.
+  - `collect/doc`: 고정한 내보내기 파일로 문서의 생성, 갱신, 삭제와 빈 목록·급격한 감소의 거부를 확인함.
   - `collect/ops`: 알림의 해소, 재대조, 게이트웨이와 다른 차단의 표시, inbox에서 객체까지의 지연을 확인함.
   - `collect/thread`: 가짜 Slack 서버로 스레드가 한 번만 생기는지, 방에 없는 사람에게 보이지 않는지, 글의 내용이 남지 않는지를 확인함.
   - `collect/reconcile`: 놓친 웹훅을 예약된 재대조가 고치는지, 일부만 읽은 목록으로 지우지 않는지를 실제 Temporal 서버로 확인함.
@@ -1365,6 +1366,13 @@ IDP_GROUP_FILE=<파일> go run ./cmd/collector idp
 - 사람과 팀, 소속을 그룹 파일에 한 번 맞추고 끝남. 없어진 사람의 이름과 도구 ID를 지우고 `person:<id>`만 남김.
 - 인원이 급격히 줄거나 응답이 비면 아무것도 쓰지 않고 종료 코드 1로 끝남.
 - 파일 형식, 거부하는 기준, 종료 코드는 `docs/design/collector-idp.md`에 있음.
+
+```sh
+DOC_EXPORT_FILE=<파일> DOC_REPO=<소유자/이름> DOC_MARKINGS=<표지> go run ./cmd/collector doc
+```
+
+- llm-wiki의 `tools/export-docs.py`가 내보낸 문서의 목록과 담당 팀에 한 번 맞추고 끝남. 표지를 정하지 않으면 실행하지 않음.
+- 빈 목록과 급격한 감소는 쓰지 않고 종료 코드 1로 끝남. 규칙은 `docs/design/collector-doc.md`에 있음.
 
 ```sh
 go run ./cmd/collector outcome          # 새로 정해진 판정을 기록함
