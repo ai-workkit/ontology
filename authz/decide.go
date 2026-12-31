@@ -73,10 +73,14 @@ func checkGroups(field string, groups map[string][]string, names []string) error
 
 // Subject는 As가 정한 사람 하나나 봇의 실행 하나. 영값은 아무 표지도 역할도 갖지 않음.
 type Subject struct {
+	id       string
 	markings []string
 	roles    []string // 설정에 적은 역할 가운데 가진 것
 	bot      bool
 }
+
+// ID는 person:<id>나, 요청자가 없는 봇의 소유 팀 team:<slug>.
+func (s Subject) ID() string { return s.id }
 
 // Markings는 통과하는 표지. Filter의 매개변수로 넘김.
 func (s Subject) Markings() []string { return slices.Clone(s.markings) }
@@ -136,7 +140,7 @@ func (d *Decider) as(ctx context.Context, id string, allowed []string, f func(pg
 	return pgx.BeginFunc(ctx, d.db, func(tx pgx.Tx) error {
 		// set_config의 셋째 인자가 true라 트랜잭션이 끝나면 사라지고, 연결을 다시 쓰는 다음 요청에 주체가 남지 않음
 		var protected bool
-		var s Subject
+		s := Subject{id: id}
 		if err := tx.QueryRow(ctx, `SELECT set_config('ontology.subject', $1, true), set_config('ontology.role_markings', '', true),
 			row_security_active('public.obj_person'), passed_markings()`, id).Scan(nil, nil, &protected, &s.markings); err != nil {
 			return err

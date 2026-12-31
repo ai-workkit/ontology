@@ -1,0 +1,14 @@
+{
+  "api_version": "action_config.v1",
+  "lists": {
+    "gateways": ["edge", "office"],
+    "never_block": ["198.51.100.0/24"],
+    "issue_containers": ["acme/api", "acme/web"],
+    "issue_labels": ["p1", "slow"],
+    "deploy_envs": ["staging", "production"],
+    "pr_repos": ["acme/api"]
+  },
+  "windows": {
+    "deploy_freeze": [{"start": "2026-12-24T00:00:00+09:00", "end": "2026-12-27T00:00:00+09:00"}]
+  }
+}

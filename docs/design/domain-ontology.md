@@ -69,7 +69,7 @@ ai-workkit이 다루는 업무 대상을 객체 유형과 링크 유형으로 �
 |---|---|---|---|---|
 | `Bot` | `bot_id`, `definition_version`, `owner_team`, `kind`, `data_scope`, `enabled`, `budget` | bot-runtime 봇 정의(`bot.v1`) | 정의 병합 직후 / 하루 | `source:botdef` |
 | `BotRun` | `trace_id`, `bot`, `trigger`, `task_key`, `execution_status`, `model`, `prompt_version`, `cost_usd`, `latency_ms`, `verified`, `unverified` | bot-record span(OTel Collector → 온톨로지 수집기), software-factory 저널 | 1분 / 하루(대사와 같은 창) | `source:botrun` |
-| `Proposal` | `action_type`, `action_type_version`, `params`, `target_ref`, `reason`, `bound_sha`, `run`(`BotRun`), `requested_by`(봇 또는 사람), `on_behalf_of`, `status`, `expires_at`, `evidence_refs` | 액션 제안(온톨로지 API) | 즉시 / 하루 | `action` |
+| `Proposal` | `action_type`, `action_type_version`, `params`, `param_order`, `target_ref`, `attachments`, `reason`, `bound_sha`, `run`(`BotRun`), `requested_by`(봇 또는 사람), `on_behalf_of`, `status`, `traceparent`, `expires_at`, `evidence_refs` | 액션 제안(온톨로지 API) | 즉시 / 하루 | `action` |
 | `Approval` | `proposal`, `approver`, `decision`(`approve`, `reject`), `decided_at`, `role_at_decision` | bot-approval 이벤트 | 즉시 / 하루 | `action` |
 | `Execution` | `proposal`, `envelope_nonce`, `executor_version`, `started_at`, `result`, `readback_ok`, `external_ref` | bot-guard 실행 기록 | 즉시 / 하루 | `action` |
 | `Outcome` | `subject`(Proposal 또는 Finding), `kind`, `value`, `decided_by`(`human`, `rule`), `decided_at` | 재채점 작업, 사람 라벨 액션 | 하루 | `action` |

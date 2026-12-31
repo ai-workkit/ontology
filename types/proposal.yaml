@@ -9,12 +9,15 @@ properties:
   action_type: {type: string, writer: action}
   action_type_version: {type: string, writer: action}
   params: {type: json, writer: action}
+  param_order: {type: string, list: true, description: 정의에 적은 순서의 파라미터 이름. params는 순서를 잃음, writer: action}
   target_ref: {type: string, description: 대상 파라미터의 값. 이미 있는 객체면 그 ID, writer: action}
+  attachments: {type: json, description: '첨부의 목록. 항목은 name, sha256, size이고 내용은 저장하지 않음', writer: action}
   reason: {type: string, writer: action}
   bound_sha: {type: string, writer: action}
   run: {type: string, description: 제안한 실행의 BotRun ID. 사람의 제안이면 빔, writer: action}
   requested_by: {type: string, writer: action}
   on_behalf_of: {type: string, writer: action}
   status: {type: string, writer: action}
+  traceparent: {type: string, description: W3C traceparent. 승인 문서에 그대로 들어감, writer: action}
   expires_at: {type: timestamp, writer: action}
   evidence_refs: {type: string, list: true, writer: action}

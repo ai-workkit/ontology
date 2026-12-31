@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
 	"io"
@@ -19,6 +21,7 @@ import (
 	"time"
 
 	"github.com/ai-workkit/bot-approval/reqauth"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -29,11 +32,64 @@ func keyOf(pair string) string { return strings.Repeat(pair, 32) }
 
 func setKeys(t *testing.T, content string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "keys.json")
+	setFile(t, "ONTOLOGY_CALLER_KEYS_FILE", content)
+}
+
+// setFile은 content를 적은 파일의 경로를 환경 변수 name에 둠.
+func setFile(t *testing.T, name, content string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("ONTOLOGY_CALLER_KEYS_FILE", path)
+	t.Setenv(name, path)
+}
+
+type testKey struct {
+	KID        string `json:"kid"`
+	PublicKey  string `json:"public_key"`
+	PrivateKey string `json:"private_key"`
+}
+
+// botKey는 RFC에 실린 시험 키.
+func botKey(t *testing.T) testKey {
+	t.Helper()
+	data, err := os.ReadFile("../../authz/testdata/wltoken.vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Keys []testKey `json:"keys"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	return file.Keys[0]
+}
+
+// proposeToken은 ops-board가 block_ip를 제안하는 토큰.
+func proposeToken(t *testing.T) string {
+	t.Helper()
+	key := botKey(t)
+	der, err := base64.StdEncoding.DecodeString(key.PrivateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, err := x509.ParsePKCS8PrivateKey(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"iss": "bot-runtime", "aud": []string{"ontology"}, "sub": "bot:ops-board", "iat": now, "exp": now + 120,
+		"jti": "EXAMPLEEXAMPLEEXAMPLEEXAMP", "bot_version": "0123456789abcdef", "trace_id": "0af7651916cd43dd8448eb211c80319c", "trigger": "human",
+		"on_behalf_of": "slack:T0EXAMPLE/U1", "act_chain": []string{"slack:T0EXAMPLE/U1", "bot:ops-board"}, "owner": "ops", "data_scope": "internal",
+		"scope": "propose", "actions": []string{"block_ip"}})
+	token.Header["typ"], token.Header["kid"] = "wltoken.v1+jwt", key.KID
+	signed, err := token.SignedString(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signed
 }
 
 // setUp은 빠진 것이 없는 설정.
@@ -44,6 +100,10 @@ func setUp(t *testing.T) {
 	t.Setenv("ONTOLOGY_ROLES_FILE", "../../authz/testdata/roles.json")
 	t.Setenv("ONTOLOGY_DEFINITIONS_DIR", "../..")
 	t.Setenv("ONTOLOGY_SLACK_WORKSPACE", "T0EXAMPLE")
+	t.Setenv("ONTOLOGY_ACTION_CONFIG_FILE", "../../proposals/testdata/config.json")
+	t.Setenv("ONTOLOGY_APPROVAL_URL", "http://127.0.0.1:1")
+	setFile(t, "ONTOLOGY_APPROVAL_KEY_FILE", keyOf("0b")+"\n")
+	setFile(t, "ONTOLOGY_BOT_KEYS_FILE", botKey(t).PublicKey)
 	setKeys(t, `{"approval": ["`+keyOf("0a")+`"], "bot-runtime": ["`+keyOf("0e")+`"], "ontology-ui": ["`+keyOf("0c")+`", "`+keyOf("0d")+`"]}`)
 }
 
@@ -53,10 +113,11 @@ func TestSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.keys["ontology-ui"]) != 2 || len(s.keys["approval"]) != 1 || len(s.set.Objects) == 0 || len(s.roles.Roles) == 0 {
+	if len(s.keys["ontology-ui"]) != 2 || len(s.keys["approval"]) != 1 || len(s.set.Objects) == 0 || len(s.roles.Roles) == 0 || len(s.actions) == 0 {
 		t.Errorf("읽은 설정 %+v", s)
 	}
-	for _, name := range []string{"ONTOLOGY_API_LISTEN_ADDRESS", "ONTOLOGY_API_DATABASE_URL", "ONTOLOGY_ROLES_FILE", "ONTOLOGY_CALLER_KEYS_FILE", "ONTOLOGY_SLACK_WORKSPACE"} {
+	for _, name := range []string{"ONTOLOGY_API_LISTEN_ADDRESS", "ONTOLOGY_API_DATABASE_URL", "ONTOLOGY_ROLES_FILE", "ONTOLOGY_CALLER_KEYS_FILE", "ONTOLOGY_SLACK_WORKSPACE",
+		"ONTOLOGY_ACTION_CONFIG_FILE", "ONTOLOGY_BOT_KEYS_FILE", "ONTOLOGY_APPROVAL_URL", "ONTOLOGY_APPROVAL_KEY_FILE"} {
 		t.Run(name, func(t *testing.T) {
 			setUp(t)
 			t.Setenv(name, "")
@@ -80,6 +141,25 @@ func TestSettings(t *testing.T) {
 		}
 	})
 
+	for name, content := range map[string]string{
+		"ONTOLOGY_ACTION_CONFIG_FILE": `{}`,
+		"ONTOLOGY_APPROVAL_KEY_FILE":  keyOf("ab")[2:],
+	} {
+		t.Run("틀린 "+name, func(t *testing.T) {
+			setUp(t)
+			setFile(t, name, content)
+			if _, err := readSettings(); err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "abab") {
+				t.Errorf("오류 %v", err)
+			}
+		})
+	}
+	t.Run("http인 게이트", func(t *testing.T) {
+		setUp(t)
+		t.Setenv("ONTOLOGY_APPROVAL_URL", "http://gate.example")
+		if _, err := readSettings(); err == nil || !strings.Contains(err.Error(), "ONTOLOGY_APPROVAL_URL") {
+			t.Errorf("오류 %v", err)
+		}
+	})
 	t.Run("호출자가 빠진 키 파일", func(t *testing.T) {
 		setUp(t)
 		setKeys(t, `{"approval": ["`+keyOf("0a")+`"]}`)
@@ -149,12 +229,18 @@ func TestPools(t *testing.T) {
 		t.Cleanup(pool.Close)
 		return pool
 	}
-	mux := routes(pools{named("queries"), named("checks")}, s, slog.New(slog.DiscardHandler))
+	mux, err := routes(pools{named("queries"), named("checks")}, s, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := proposeToken(t)
 	for _, c := range []struct{ method, path, caller, key, body, pool string }{
 		{"POST", "/v1/query", "ontology-ui", "0d", `{"subject": "person:1", "type": "Repo"}`, "queries"},
 		{"POST", "/v1/authz/role-check", "approval", "0a", `{"subject": "person:1", "roles": ["admin"]}`, "checks"},
 		{"GET", "/v1/issues/issue:I_1=", "approval", "0a", "", "checks"},
 		{"POST", "/v1/authz/room-check", "bot-runtime", "0e", `{"members": ["slack:T0EXAMPLE/U1"], "evidence": ["repo:1"]}`, "checks"},
+		{"POST", "/v1/proposals", "", "", `{"action": "block_ip"}`, "queries"},
+		{"GET", "/v1/proposals/p-1", "approval", "0a", "", "checks"},
 		{"GET", "/readyz", "", "", "", "checks"},
 	} {
 		dialed = nil
@@ -166,6 +252,7 @@ func TestPools(t *testing.T) {
 			}
 			reqauth.Sign(r, []byte(c.body), c.caller, key, time.Now())
 		}
+		r.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
 		if names := slices.Compact(dialed); w.Code != http.StatusServiceUnavailable || !slices.Equal(names, []string{c.pool}) {
@@ -177,6 +264,24 @@ func TestPools(t *testing.T) {
 		w := httptest.NewRecorder()
 		if mux.ServeHTTP(w, httptest.NewRequest(method, path, nil)); w.Code != want {
 			t.Errorf("%s: 상태 %d, 기대값 %d", request, w.Code, want)
+		}
+	}
+}
+
+// 제안이 올 때가 아니라 시작할 때 실패해야 하는 설정.
+func TestRoutesFails(t *testing.T) {
+	for name, content := range map[string]string{
+		"ONTOLOGY_ACTION_CONFIG_FILE": `{"api_version": "action_config.v1"}`,
+		"ONTOLOGY_BOT_KEYS_FILE":      "키가 아님",
+	} {
+		setUp(t)
+		setFile(t, name, content)
+		s, err := readSettings()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := routes(pools{}, s, slog.New(slog.DiscardHandler)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: 오류 %v", name, err)
 		}
 	}
 }
