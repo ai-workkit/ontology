@@ -283,7 +283,7 @@ func testPrivileges(t *testing.T, set defs.Set) {
 			}
 		}
 	}
-	recordLinks := map[string]bool{"approval_of": true, "execution_of": true, "outcome_of": true, "proposal_targets": true, "proposed_in": true}
+	recordLinks := map[string]bool{"approval_of": true, "execution_created": true, "execution_of": true, "outcome_of": true, "proposal_evidence": true, "proposal_targets": true, "proposed_in": true}
 	for name, l := range set.Links {
 		table := "link_" + name
 		for role := range map[string]bool{"ontology_analyst": true, "ontology_api": true, "ontology_derive": true, writer(l.Writer): true} {

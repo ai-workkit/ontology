@@ -107,7 +107,9 @@ ai-workkit이 다루는 업무 대상을 객체 유형과 링크 유형으로 �
 | `run_on` | BotRun → PullRequest·Issue·Thread·Deploy·Alert (N:1) | span `bot.task_key`, `bot.pr_number`, `bot.thread_id` | `source:botrun` |
 | `proposed_in` | Proposal → BotRun (N:1) | 제안의 `traceparent` | `action` |
 | `proposal_targets` | Proposal → 대상 객체 (N:1) | 액션 유형의 대상 파라미터 | `action` |
+| `proposal_evidence` | Proposal → Alert·Endpoint·Finding·Incident·Thread (N:M) | 제안의 `evidence` 파라미터와 `evidence_refs` | `action` |
 | `approval_of`, `execution_of` | Approval·Execution → Proposal (N:1) | 승인·실행 기록 | `action` |
+| `execution_created` | Execution → Issue·IpBlock·Mute (N:1) | 실행 기록의 `external_ref`, 제안 ID | `action` |
 | `outcome_of` | Outcome → Proposal·Finding (N:1) | 재채점 | `action` |
 
 - 링크도 속성처럼 쓰는 쪽이 하나다. `doc_mentions`는 규칙 추출기만, `assigned_to`는 트래커 수집기만 쓴다
@@ -162,13 +164,14 @@ traverse Doc[url=$doc] -doc_mentions-> Service -service_in_repo-> Repo
 
 ```text
 list Endpoint[slow_hours_14d>=24, p50_ms_by_hour.max>=300]
-  where not exists Endpoint <-proposal_targets- Proposal[action_type=create_issue, status in (pending, executed)]
+  where not exists Endpoint <-proposal_evidence- Proposal[action_type=create_issue]이고 기다리는 중이거나,
+                   그 제안의 Execution이 만든 Issue가 닫히지 않음(<-execution_of- Execution -execution_created-> Issue)
   order by slow_hours_14d desc
 ```
 
 - `slow_hours_14d`는 최근 14일 가운데 p50이 300ms 이상이고 요청이 10건 이상인 시간 수다. 기준은 ops-board `rules/slow.yaml`이 원본이고 온톨로지는 ops-board가 내보낸 시간별 값에 그 기준을 적용해 계산한다(`collector-endpoint.md`)
 - 이미 이슈 제안이 있는 엔드포인트를 빼서 같은 후보를 두 번 올리지 않는다
-- 저장된 질의 `slow-endpoints`로 있다. 이슈 제안이 있는 것을 빼는 조건은 아직 없다(`stored-queries.md` 「만들지 못한 것」)
+- 저장된 질의 `slow-endpoints`로 있다. 빼는 조건은 `stored-queries.md` 「처리 중인 엔드포인트」
 
 ### 영향 범위 추적
 

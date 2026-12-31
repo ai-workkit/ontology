@@ -1,10 +1,19 @@
 api_version: query.v1
 name: slow-endpoints
-description: 최근 14일에 p50이 300ms 이상이던 시간이 많은 엔드포인트. 이슈 제안이 이미 있는 것도 들어 있음
+description: 최근 14일에 p50이 300ms 이상이던 시간이 많은 엔드포인트. 이슈 제안을 기다리거나 그 이슈가 열려 있는 것은 뺌
 params:
   - {name: min_hours, type: int, min: 1, max: 336, default: 24, description: 느린 시간 수의 하한}
 type: Endpoint
 where: ['slow_hours_14d>={min_hours}']
+# 검증 규칙 no_open_duplicate와 같은 때에 처리 중으로 봄
+without:
+  - - {link: proposal_evidence, reverse: true, where: [action_type=create_issue, status=approved]}
+  - - {link: proposal_evidence, reverse: true, where: [action_type=create_issue, status=pending, expires_at>now]}
+  - - {link: proposal_evidence, reverse: true, where: [action_type=create_issue, status!=failed]}
+    - {link: execution_of, reverse: true, without: [[{link: execution_created, to: Issue, where: [status_category=done]}]]}
+  # 실패한 실행도 다르게 만든 이슈를 남길 수 있음
+  - - {link: proposal_evidence, reverse: true, where: [action_type=create_issue, status=failed]}
+    - {link: execution_of, reverse: true, where: [external_ref!=], without: [[{link: execution_created, to: Issue, where: [status_category=done]}]]}
 order: -slow_hours_14d
 properties: [service, method, route, slow_hours_14d, req_per_h, error_rate]
 max_objects: 500

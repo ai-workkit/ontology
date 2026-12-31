@@ -1,0 +1,7 @@
+api_version: ontology.v1
+kind: link
+name: execution_created
+description: 실행이 만든 객체
+writer: action
+ends:
+  - {from: [Execution], to: [Issue, IpBlock, Mute], cardinality: many_to_one}

@@ -1,0 +1,7 @@
+api_version: ontology.v1
+kind: link
+name: proposal_evidence
+description: 제안의 근거. evidence 파라미터와 evidence_refs에 적은 객체
+writer: action
+ends:
+  - {from: [Proposal], to: [Alert, Endpoint, Finding, Incident, Thread], cardinality: many_to_many}

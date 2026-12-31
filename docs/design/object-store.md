@@ -26,6 +26,8 @@
 | `migrations/0026_execution_key.sql` | 승인 문서를 서명한 키의 이름 `Execution.key_id`. `proposals.md` |
 | `migrations/0028_history_since.sql` | 어느 시각 뒤에 끝난 이력만 읽는 `object_history()`. `proposals.md` 「승인자가 보는 근거」 |
 | `migrations/0029_daily_counts.sql` | 하루의 `BotRun`과 `Proposal`을 봇별로 세는 함수 `daily_counts()`와 `bot_run_span (started_at)`의 인덱스. `daily-counts.md` |
+| `migrations/0030_evidence_links.sql` | 링크 표 `link_proposal_evidence`, `link_execution_created`와 두 링크를 잇는 함수와 트리거, 이미 있는 기록의 링크. `proposals.md` 「근거와 만든 객체의 링크」 |
+| `migrations/0031_grants.sql` | 두 링크의 권한과 행 보안 |
 | `sql/grants.sql` | 지금 정의의 권한과 행 보안의 정책 전체. PR에서 권한의 차이를 읽는 자리 |
 | `store/objects.go`, `cmd/grants-gen` | 정의에서 `sql/grants.sql`을 만듦 |
 | `actionlog/`, `cmd/action-log` | 연쇄를 검사하는 패키지와 명령 |

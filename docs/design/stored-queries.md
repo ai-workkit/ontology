@@ -48,11 +48,14 @@ Authorization: Bearer <wltoken.v1>
 ```yaml
 api_version: query.v1
 name: slow-endpoints
-description: 최근 14일에 p50이 300ms 이상이던 시간이 많은 엔드포인트. 이슈 제안이 이미 있는 것도 들어 있음
+description: 최근 14일에 p50이 300ms 이상이던 시간이 많은 엔드포인트. 이슈 제안을 기다리거나 그 이슈가 열려 있는 것은 뺌
 params:
   - {name: min_hours, type: int, min: 1, max: 336, default: 24, description: 느린 시간 수의 하한}
 type: Endpoint
 where: ['slow_hours_14d>={min_hours}']
+without:
+  - - {link: proposal_evidence, reverse: true, where: [action_type=create_issue, status=approved]}
+  # 나머지 셋은 queries/slow-endpoints.yaml
 order: -slow_hours_14d
 properties: [service, method, route, slow_hours_14d, req_per_h, error_rate]
 max_objects: 500
@@ -64,9 +67,19 @@ timeout_seconds: 5
 | `name` | `^[a-z][a-z0-9-]{0,63}$`. 파일 이름과 같음. bot-guard 프록시가 받는 이름과 같은 규칙 |
 | `params` | 없으면 파라미터를 받지 않음. `default`가 없으면 필수. 이름은 `^[a-z][a-z0-9_]{0,31}$` |
 | `type`, `where`, `follow`, `order` | `query.md`의 같은 필드와 같은 뜻 |
+| `without` | 시작 유형의 객체에서 뺄 것. 아래 「이어진 것을 빼기」 |
 | `properties` | 응답에 넣을 속성. 필수. 가림 속성과 공통 속성은 적지 못함 |
 | `max_objects` | 결과의 상한. 1에서 10,000. 필수 |
 | `timeout_seconds` | 시간의 상한. 1에서 10. 필수. 권한을 정하는 시간과 연결을 기다린 시간도 듦 |
+
+### 이어진 것을 빼기
+
+`without`은 경로의 목록이고 경로는 링크를 차례로 적은 목록. 어느 경로든 끝까지 이어진 객체가 있으면 시작 객체를 뺌.
+
+- 단계의 `link`, `reverse`, `to`, `where`는 `follow`와 같은 뜻. `depth`와 `<유형>.<속성>` 조건은 쓰지 못하고 `where`에 파라미터를 넣지 못함
+- 단계에 다시 `without`을 적으면 그 단계의 객체에서 이어진 것이 없을 때만 지나감
+- 경로와 단계는 각각 4개까지. `POST /v1/query`에는 없음. 요청이 여러 경로를 겹쳐 비싼 문장을 만들지 못하게 정의에만 둠
+- 부르는 쪽에게 보이는 객체와 링크만 지나감. 볼 수 없는 객체 때문에 빠지면 그 객체가 있다는 것이 드러남
 
 파라미터의 형
 
@@ -89,7 +102,7 @@ timeout_seconds: 5
 
 | 이름 | 파라미터 | 돌려주는 것 | 기다리던 이슈 |
 |---|---|---|---|
-| `slow-endpoints` | `min_hours`(1~336, 없으면 24) | `slow_hours_14d`가 이 수 이상인 `Endpoint`. 많은 순서 | ops-board#3 |
+| `slow-endpoints` | `min_hours`(1~336, 없으면 24) | `slow_hours_14d`가 이 수 이상이고 처리 중이 아닌 `Endpoint`. 많은 순서 | ops-board#3 |
 | `board-team` | `team`(slug) | `Team` 하나 | work-bot#15 |
 | `board-issues` | `team`(slug) | 팀이 `repo_owned_by`로 소유한 저장소의 끝나지 않은 `Issue` | work-bot#15 |
 | `board-issue-prs` | `issue`(GitHub node ID) | 그 이슈를 `pr_fixes`로 해결하는 `PullRequest` | work-bot#15 |
@@ -99,16 +112,27 @@ timeout_seconds: 5
 - 업무 보드는 이슈와 팀 단위. 사람별로 묶는 질의를 두지 않고 `reporter`는 응답에 넣지 않음. `assignee`는 비었는지 보는 데 씀
 - Jira 이슈에는 `issue_in`이 없어 `board-issues`에 들지 않음
 
+### 처리 중인 엔드포인트
+
+`slow-endpoints`는 엔드포인트를 근거(`proposal_evidence`)로 한 `create_issue` 제안이 아래 가운데 하나면 뺌. 접수할 때 `no_open_duplicate`가 보는 것과 같음
+
+| 제안 | 빼는 때 |
+|---|---|
+| `approved` | 늘 |
+| `pending` | `expires_at`이 남음 |
+| `failed`가 아니고 실행이 있음 | 실행이 만든 이슈(`execution_created`)가 `done`이 아니거나 아직 수집되지 않음 |
+| `failed`이고 실행에 `external_ref`가 있음 | 위와 같음. 요청과 다르게 만들어진 이슈가 남아 있을 수 있음 |
+
+- 이슈가 닫히면 다시 나오고 다시 열리면 다시 빠짐
+- 제안을 볼 수 없는 사람에게는 빠지지 않음. 같은 후보를 다시 제안하면 접수할 때 `no_open_duplicate`가 거부함
+- 제안은 보이고 이슈는 볼 수 없으면 닫혔는지 알 수 없어 계속 빠짐. 지워진 이슈도 같음
+
 ### 만들지 못한 것
 
 | 필요한 것 | 없는 것 |
 |---|---|
-| 이미 이슈 제안이 있는 엔드포인트를 `slow-endpoints`에서 빼기 | `create_issue`의 `Proposal`에서 `Endpoint`로 가는 링크. `proposal_targets`는 이미 있는 객체를 바꾸는 액션에만 만들고, 근거로 적은 엔드포인트는 `params`(json)에만 있음. 정의에 「이어진 것이 없음」을 적는 조건도 없음 |
-| 그 제안으로 만든 이슈가 열려 있는 엔드포인트를 빼기 | `Execution`에서 `Issue`로 가는 링크. `external_ref`에 글자로만 있음 |
 | ops-board의 후보 규칙(업무일 14일 가운데 N일)을 그대로 옮기기 | 하루치 p50. 하루 p50은 시간별 p50으로 계산할 수 없고 ops-board의 스케치를 합쳐야 함. `Endpoint`에는 시간별 값만 있음 |
 | 업무 보드의 팀 방 스레드 | `Thread`를 쓰는 수집기. 유형과 속성은 있지만 행이 없어 늘 빈 목록이 됨. 「스레드가 없음」으로 읽히므로 두지 않음 |
-
-- 그때까지 ops-board는 자기 상태(`issued`)로 걸러야 함. 같은 `dedupe_key`의 열린 제안은 접수할 때 `no_open_duplicate`가 거부함
 
 ## CLI의 저장된 질의
 
@@ -175,6 +199,8 @@ max = 336
 | 권한의 거름 | 모든 표지를 통과하는 주체로 바꾸고 `Subject.Filter`를 뺌 | `볼_수_없는_객체`, `결과_상한`, `봇의_범위` |
 | 봇의 범위 | `data_scope`로 좁히지 않음 | `봇의_범위` |
 | 응답의 속성 | `properties`를 보지 않음, 가림 속성을 막지 않음 | `업무_보드`, `TestNewStoredRejects` |
+| 이어진 것을 빼기 | 경로나 조건을 하나씩 뺌, 안쪽 `without`을 보지 않음 | `처리_중인_엔드포인트` |
+| 이어진 것을 빼기 | 지나는 객체의 거름을 뺌 | `TestStoredDefinitions`, `볼_수_없는_링크` |
 | 정의의 검사 | 시작할 때 문장을 만들어 보지 않음, `{이름}`의 자리를 보지 않음 | `TestNewStoredRejects`, `TestLoadQueriesRejects` |
 
 ## 한계
@@ -183,3 +209,4 @@ max = 336
 - 옛 형식의 GitHub node ID(`=`로 끝남)는 `issue`로 보내지 못함
 - `board-issue-checks`는 열린 PR의 지난 커밋에서 돈 점검도 돌려줌. 마지막 커밋의 것은 `head_sha`로 부르는 쪽이 고름
 - 실제 bot-guard 프록시와 bot-runtime을 거쳐 불러 보지 않음
+- `slow-endpoints`의 시간은 엔드포인트에 이어진 제안의 수만큼 늘어남. 엔드포인트 450개(합성)에서 제안이 없으면 0.1초, 2,000개면 2.4~3.0초, 2만 개면 5초 기한을 넘어 503
