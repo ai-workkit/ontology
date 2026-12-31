@@ -212,6 +212,43 @@ paths:
         '503':
           description: issue_unavailable. 읽지 못함
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /v1/reviews/{id}:
+    get:
+      operationId: reviewOrigin
+      summary: 게시기가 올린 리뷰의 기록
+      description: |
+        bot-guard가 리뷰를 숨기기 직전에 승인과 견주려고 읽음. 호출자는 guard만 받음. 비공개 저장소의 리뷰에도 답함. 기한은 3초.
+        응답의 형식은 bot-guard docs/design/v0.1-executor.md 「dismiss_review_comment」를 따름.
+      parameters:
+        - {name: id, in: path, required: true, description: 게시기의 실행이 external_ref에 남긴 리뷰 번호, schema: {type: string, pattern: '^[1-9][0-9]{0,19}$'}}
+        - {name: X-Ai-Workkit-Caller, in: header, required: true, schema: {const: guard}}
+        - {name: X-Ai-Workkit-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
+        - {name: X-Ai-Workkit-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
+      responses:
+        '200':
+          description: 이 리뷰를 남긴 post_review_comment의 실행이 하나 있음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewOrigin'}
+              example: {review_id: '9001', action_type: post_review_comment, pr: 'pr:R_fake#7', result: succeeded}
+        '401':
+          description: unauthorized. 서명이 없거나 틀림
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '403':
+          description: wrong_caller. guard가 아님
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '404':
+          description: unknown_review. 이 리뷰를 남긴 게시가 없거나 번호의 모양이 틀림
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '409':
+          description: ambiguous_review. 이 리뷰를 남긴 게시가 둘 이상이라 어느 PR의 리뷰인지 정하지 못함
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '413':
+          description: too_large. 본문이 4KiB를 넘음
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '503':
+          description: review_unavailable. 읽지 못했거나 실행의 제안이나 대상을 찾지 못함
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /v1/proposals:
     post:
       operationId: submitProposal
@@ -541,6 +578,14 @@ components:
         key: {type: string}
         repo: {type: string, description: 이슈가 있는 저장소의 full_name. 없으면 빈 글자}
         stale: {type: boolean}
+    ReviewOrigin:
+      type: object
+      required: [review_id, action_type, pr, result]
+      properties:
+        review_id: {type: string}
+        action_type: {type: string, const: post_review_comment}
+        pr: {type: string, description: 그 실행의 제안이 가리킨 PullRequest의 ID}
+        result: {type: string, enum: [succeeded, failed]}
     ProposedAction:
       type: object
       additionalProperties: false
@@ -657,7 +702,7 @@ components:
       properties:
         code:
           enum: [bad_request, unauthorized, wrong_caller, too_large, role_unavailable, room_unavailable, unknown_subject, too_many_steps, too_many_objects,
-            query_unavailable, query_timeout, unknown_issue, issue_unavailable, not_proposer, proposal_closed, proposal_refused, proposal_unavailable,
-            unknown_proposal, record_unavailable, execution_conflict, action_changed, unknown_query, query_not_allowed, day_not_countable,
+            query_unavailable, query_timeout, unknown_issue, unknown_review, ambiguous_review, issue_unavailable, review_unavailable, not_proposer,
+            proposal_closed, proposal_refused, proposal_unavailable, unknown_proposal, record_unavailable, execution_conflict, action_changed, unknown_query, query_not_allowed, day_not_countable,
             daily_counts_unavailable]
         reason: {type: string, description: 질의와 제안의 bad_request에만 붙을 수 있음. 부르는 쪽이 고칠 것}

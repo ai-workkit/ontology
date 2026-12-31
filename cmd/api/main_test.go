@@ -243,6 +243,7 @@ func TestPools(t *testing.T) {
 		{"GET", "/v1/proposals/p-1", "approval", "0a", "", "checks"},
 		{"POST", "/v1/proposals/p-1/decisions", "approval", "0a", `{"kind": "signed", "at": 1}`, "queries"},
 		{"POST", "/v1/proposals/p-1/executions", "guard", "0f", `{"nonce": "0af7651916cd43dd8448eb211c80319c", "key_id": "k", "executor_version": "1", "started_at": 1, "finished_at": 1, "result": "succeeded", "reason": "readback_ok"}`, "queries"},
+		{"GET", "/v1/reviews/9001", "guard", "0f", "", "checks"},
 		{"GET", "/v1/queries/slow-endpoints", "", "", "", "queries"},
 		{"GET", "/v1/daily-counts?day=2026-12-22", "bot-record", "0b", "", "queries"},
 		{"GET", "/readyz", "", "", "", "checks"},
