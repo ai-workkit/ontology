@@ -1316,7 +1316,7 @@ export ONTOLOGY_APPROVAL_KEY_FILE=<승인 게이트를 부를 키 파일>
 go run ./cmd/api
 ```
 
-- 경로는 `POST /v1/query`(객체 집합 질의), `GET /v1/queries/{이름}`(봇이 부르는 저장된 질의), `GET /v1/issues/{id}`(이슈의 저장소), `POST /v1/authz/role-check`(역할 확인), `POST /v1/authz/room-check`(방 구성원의 열람 확인), `POST /v1/proposals`(봇의 제안), `GET /v1/proposals/{id}`(승인할 내용), `GET /v1/proposals/{id}/status`(런타임이 읽는 상태), `POST /v1/proposals/{id}/decisions`(승인 기록), `POST /v1/proposals/{id}/executions`(실행 기록), `GET /v1/daily-counts`(하루의 봇별 실행과 제안 수), `GET /healthz`, `GET /readyz`.
+- 경로는 `POST /v1/query`(객체 집합 질의), `GET /v1/queries/{이름}`(봇이 부르는 저장된 질의), `GET /v1/issues/{id}`(이슈의 저장소), `GET /v1/reviews/{id}`(게시기가 올린 리뷰의 기록), `POST /v1/authz/role-check`(역할 확인), `POST /v1/authz/room-check`(방 구성원의 열람 확인), `POST /v1/proposals`(봇의 제안), `GET /v1/proposals/{id}`(승인할 내용), `GET /v1/proposals/{id}/status`(런타임이 읽는 상태), `POST /v1/proposals/{id}/decisions`(승인 기록), `POST /v1/proposals/{id}/executions`(실행 기록), `GET /v1/daily-counts`(하루의 봇별 실행과 제안 수), `GET /healthz`, `GET /readyz`.
 - 정의는 지금 폴더의 `types/`, `links/`, `actions/`, `queries/`, `schema/`에서 읽음. 다른 폴더면 `ONTOLOGY_DEFINITIONS_DIR`에 적음.
 - 요청과 응답의 형식은 `api/openapi.yaml`, 조건의 문법과 상한, 키 파일의 모양은 `docs/design/query.md`에 있음.
 - 저장된 질의의 정의 형식과 봇의 도구로 쓰는 방법은 `docs/design/stored-queries.md`에 있음. `schema.yaml`의 `queries`(위의 「저장된 질의」)와는 다른 것임.

@@ -117,6 +117,7 @@ func TestProposalsPostgres(t *testing.T) {
 		"받지_않는_실행":    testRecordRefused,
 		"편집이_실패한_실행":  testRecordEditFails,
 		"정의가_바뀐_실행":   testRecordActionChanged,
+		"리뷰의_기록":      testReviewOrigin,
 		"바뀐_근거":       testEvidenceChanged,
 		"볼_수_없는_근거":   testEvidenceHidden,
 		"큰_근거":        testEvidenceSize,

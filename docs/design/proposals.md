@@ -1,6 +1,6 @@
 # 제안 API
 
-봇이 낸 변경 제안을 받아 정의에 맞는지 보고, 기록하고, 승인 게이트(bot-approval)에 접수시킴. 승인과 실행의 결과도 받아 기록함. 형식은 `api/openapi.yaml`, 코드는 `proposals/`, `api/proposal.go`, `api/record.go`.
+봇이 낸 변경 제안을 받아 정의에 맞는지 보고, 기록하고, 승인 게이트(bot-approval)에 접수시킴. 승인과 실행의 결과도 받아 기록함. 형식은 `api/openapi.yaml`, 코드는 `proposals/`, `api/proposal.go`, `api/record.go`, `api/review.go`.
 
 | 경로 | 부르는 쪽 | 하는 일 |
 |---|---|---|
@@ -9,6 +9,7 @@
 | `GET /v1/proposals/{id}/status` | `bot-runtime`의 서명 | 끝난 제안까지 지금 상태. 내용과 승인자는 주지 않음 |
 | `POST /v1/proposals/{id}/decisions` | `approval`의 서명 | 승인 게이트의 결정 하나를 기록함 |
 | `POST /v1/proposals/{id}/executions` | `guard`나 `publisher`의 서명 | 실행 결과를 기록하고 정의의 `ontology_edits`를 적용함 |
+| `GET /v1/reviews/{id}` | `guard`의 서명 | 게시기가 올린 리뷰의 기록. 아래 「리뷰를 숨기기 전의 조회」 |
 
 사람이 내는 제안은 받지 않음. 화면(#37)이 생길 때 정함.
 
@@ -169,6 +170,29 @@
 ## 다시 보내기(승인과 실행)
 
 - 503과 연결 실패는 같은 내용을 다시 보냄. 409와 400은 다시 보내도 같음
+
+## 리뷰를 숨기기 전의 조회
+
+bot-guard는 `dismiss_review_comment`를 실행하기 직전에 `GET /v1/reviews/{id}`로 그 리뷰를 올린 실행을 읽어 승인과 견줌. 게시는 게시기가 해 bot-guard에는 기록이 없음. 형식은 bot-guard `docs/design/v0.1-executor.md` 「`dismiss_review_comment`」가 원본.
+
+```json
+{"review_id":"9001","action_type":"post_review_comment","pr":"pr:R_fake#7","result":"succeeded"}
+```
+
+| 상태 | `code` | 때 |
+|---|---|---|
+| 200 | | `external_ref`가 이 번호인 `post_review_comment`의 실행이 하나 있음. `pr`은 그 제안의 `proposal_targets`, `result`는 실행의 결과(`failed`도 그대로 돌려줌) |
+| 401, 403 | `unauthorized`, `wrong_caller` | 호출자는 `guard`만 |
+| 404 | `unknown_review` | 그런 실행이 없음. 번호가 `^[1-9][0-9]{0,19}$`가 아님 |
+| 409 | `ambiguous_review` | 그런 실행이 둘 이상. 어느 PR의 리뷰인지 정할 수 없음 |
+| 413 | `too_large` | 본문이 4KiB를 넘음. 본문은 없어도 됨 |
+| 503 | `review_unavailable` | 3초 안에 읽지 못함, 실행의 제안이나 대상을 찾지 못함. 원인은 로그에만 |
+
+- 네 값은 모두 기록에서 읽음. 요청한 번호를 되돌려주지 않음
+- 다른 액션의 실행은 세지 않음(`review_of_pr`과 같음). 리뷰를 숨긴 실행도 `external_ref`에 같은 번호를 적음
+- 제안을 찾지 못한 실행은 건너뛰지 않고 503. 게시인지 알 수 없는데 404로 답하면 기록이 없다는 뜻이 됨
+- 비공개 저장소의 리뷰에도 답해야 해 `svc:proposals`로 읽음. 표지로 거르지 않으므로 네 필드 말고는 돌려주지 않음
+- bot-guard는 6초까지 기다리고 다시 부르지 않음
 
 ## 액션 설정
 
