@@ -20,6 +20,7 @@ import (
 	"github.com/ai-workkit/ops-board/alert"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/metric/noop"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/testsuite"
 
@@ -418,7 +419,7 @@ func testLag(t *testing.T, store *core.Store, db *pgxpool.Pool) {
 	done := make(chan error, 1)
 	go func() {
 		done <- core.Run(ctx, server.Client(), core.NewInbox(admin), store,
-			[]core.Source{Alerts(tools["alert"], db), Incidents(tools["incident"]), Deploys(tools["deploy"])})
+			[]core.Source{Alerts(tools["alert"], db), Incidents(tools["incident"]), Deploys(tools["deploy"])}, noop.NewMeterProvider())
 	}()
 	defer func() {
 		cancel()

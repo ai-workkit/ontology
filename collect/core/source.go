@@ -11,11 +11,12 @@ import (
 
 // Event는 inbox의 이벤트 하나. 필드의 뜻은 bot-runtime의 event.v1과 같음.
 type Event struct {
-	ID     int64
-	Source string // slack, github, jira
-	Tenant string
-	Type   string
-	Body   json.RawMessage
+	ID       int64
+	Received time.Time // 관문이 받은 시각
+	Source   string    // slack, github, jira
+	Tenant   string
+	Type     string
+	Body     json.RawMessage
 }
 
 // Ref는 다시 읽을 객체. Temporal 기록에 남으므로 ID에 제목이나 이름을 넣지 않음.

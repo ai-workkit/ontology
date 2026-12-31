@@ -1,0 +1,239 @@
+# tools/alerts.sh가 돌림. 경보마다 울리는 사례와 울리지 않는 사례가 있고, 임계값은 경계의 양쪽에서 봄
+rule_files: [ontology.yaml]
+evaluation_interval: 1m
+
+tests:
+  # --- API 오류 예산
+  - name: "질의 API가 10분 동안 모두 실패하고 회복함. 제안 API는 그대로"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_api_requests_total{api="query",result="ok"}', values: '0+100x119 11900x10 12000+100x120'}
+      - {series: 'ontology_api_requests_total{api="query",result="failed"}', values: '0x119 100+100x9 1000x120'}
+      - {series: 'ontology_api_requests_total{api="proposals",result="ok"}', values: '0+100x250'}
+      - {series: 'ontology_api_requests_total{api="proposals",result="failed"}', values: '0x250'}
+    alert_rule_test:
+      - {eval_time: 119m, alertname: OntologyApiErrorBudgetBurn, exp_alerts: []}
+      - eval_time: 130m
+        alertname: OntologyApiErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: {severity: page, api: query}
+            exp_annotations: {summary: "온톨로지 질의 API: 요청의 17%가 실패. 이대로면 한 달 오류 예산을 며칠 안에 다 씀"}
+      # 회복하면 짧은 창이 먼저 끔. 1시간 창은 5분, 6시간 창은 30분
+      - {eval_time: 165m, alertname: OntologyApiErrorBudgetBurn, exp_alerts: []}
+  - name: "1분도 안 되는 장애. 첫 실패들이 한 번에 들어옴"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_api_requests_total{api="query",result="ok"}', values: '0+10x100'}
+      - {series: 'ontology_api_requests_total{api="query",result="failed"}', values: '0x60 20x40'}
+    alert_rule_test:
+      - {eval_time: 60m, alertname: OntologyApiErrorBudgetBurn, exp_alerts: []}
+      - eval_time: 62m
+        alertname: OntologyApiErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: {severity: page, api: query}
+            exp_annotations: {summary: "온톨로지 질의 API: 요청의 3.226%가 실패. 이대로면 한 달 오류 예산을 며칠 안에 다 씀"}
+      # 6시간 창이 예산을 넘겨 30분 창에서 실패가 빠질 때까지 울림
+      - {eval_time: 95m, alertname: OntologyApiErrorBudgetBurn, exp_alerts: []}
+  - name: "실패 1%. 1시간 창의 1.44%보다 적지만 6시간 창의 0.6%보다 많음"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_api_requests_total{api="proposals",result="ok"}', values: '0+99x400'}
+      - {series: 'ontology_api_requests_total{api="proposals",result="failed"}', values: '0+1x400'}
+    promql_expr_test:
+      - {expr: 'ontology:api:bad_ratio:rate1h > bool 0.0144', eval_time: 390m, exp_samples: [{labels: '{api="proposals"}', value: 0}]}
+    alert_rule_test:
+      - eval_time: 390m
+        alertname: OntologyApiErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: {severity: page, api: proposals}
+            exp_annotations: {summary: "온톨로지 제안 API: 요청의 1%가 실패. 이대로면 한 달 오류 예산을 며칠 안에 다 씀"}
+  - name: "실패 0.5%. 예산보다 빠르지만 6배에 못 미침"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_api_requests_total{api="query",result="ok"}', values: '0+199x400'}
+      - {series: 'ontology_api_requests_total{api="query",result="failed"}', values: '0+1x400'}
+    alert_rule_test:
+      - {eval_time: 390m, alertname: OntologyApiErrorBudgetBurn, exp_alerts: []}
+  - name: "한 번 크게 실패하고 회복함. 30분 창은 5.7%지만 6시간 창은 0.5%"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_api_requests_total{api="query",result="ok"}', values: '0+100x400'}
+      - {series: 'ontology_api_requests_total{api="query",result="failed"}', values: '0x380 180x20'}
+    alert_rule_test:
+      - {eval_time: 391m, alertname: OntologyApiErrorBudgetBurn, exp_alerts: []}
+  - name: "요청이 적은 밤에 다섯 건 가운데 두 건이 실패함"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_api_requests_total{api="query",result="ok"}', values: '0x60 3x20'}
+      - {series: 'ontology_api_requests_total{api="query",result="failed"}', values: '0x60 2x20'}
+    alert_rule_test:
+      - {eval_time: 62m, alertname: OntologyApiErrorBudgetBurn, exp_alerts: []}
+
+  # --- 되읽기 실패
+  - name: "block_ip의 되읽기가 한 번 실패함. 한 시간 뒤 꺼짐"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_execution_readback_failed_total{action="block_ip",instance="a"}', values: '0x30 1x120'}
+      - {series: 'ontology_execution_readback_failed_total{action="promote_deploy",instance="a"}', values: '0x150'}
+      - {series: 'ontology_execution_readback_failed_total{action="mute_alert",instance="a"}', values: '0x30 5x120'}
+    alert_rule_test:
+      - {eval_time: 30m, alertname: OntologyReadbackFailed, exp_alerts: []}
+      - eval_time: 32m
+        alertname: OntologyReadbackFailed
+        exp_alerts:
+          - exp_labels: {severity: page, action: block_ip}
+            exp_annotations: {summary: "액션 block_ip: 실행한 뒤 다시 읽은 대상이 승인한 내용과 다름. 적용되지 않았거나 다른 값이 적용된 상태"}
+      - {eval_time: 95m, alertname: OntologyReadbackFailed, exp_alerts: []}
+  - name: "프로세스가 뜨자마자 실패해 첫 값이 1"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_execution_readback_failed_total{action="promote_deploy",instance="a"}', values: '0x60'}
+      - {series: 'ontology_execution_readback_failed_total{action="promote_deploy",instance="b"}', values: '_x20 1x120'}
+    alert_rule_test:
+      - {eval_time: 19m, alertname: OntologyReadbackFailed, exp_alerts: []}
+      - eval_time: 25m
+        alertname: OntologyReadbackFailed
+        exp_alerts:
+          - exp_labels: {severity: page, action: promote_deploy}
+            exp_annotations: {summary: "액션 promote_deploy: 실행한 뒤 다시 읽은 대상이 승인한 내용과 다름. 적용되지 않았거나 다른 값이 적용된 상태"}
+      - {eval_time: 90m, alertname: OntologyReadbackFailed, exp_alerts: []}
+
+  # --- 운영 묶음의 반영 지연
+  - name: "알림 하나를 15분 넘게 쓰지 못해 1분마다 다시 함. 배포는 15분 안에 씀"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_sync_lag_seconds_bucket{source="alert",type="Alert",result="retry",le="900"}', values: '0+1x15 15x60'}
+      - {series: 'ontology_sync_lag_seconds_count{source="alert",type="Alert",result="retry"}', values: '0+1x40 40x40'}
+      - {series: 'ontology_sync_lag_seconds_bucket{source="deploy",type="Deploy",result="ok",le="900"}', values: '0+2x80'}
+      - {series: 'ontology_sync_lag_seconds_count{source="deploy",type="Deploy",result="ok"}', values: '0+2x80'}
+    alert_rule_test:
+      - {eval_time: 15m, alertname: OntologyOpsSyncLate, exp_alerts: []}
+      - eval_time: 17m
+        alertname: OntologyOpsSyncLate
+        exp_alerts:
+          - exp_labels: {severity: page, source: alert, type: Alert}
+            exp_annotations: {summary: "수집기 alert: 받은 지 15분이 넘은 Alert 이벤트를 이제 썼거나 아직 쓰지 못함"}
+      - {eval_time: 51m, alertname: OntologyOpsSyncLate, exp_alerts: []}
+
+  # --- 멈춘 수집기
+  - name: "프로세스는 살아 있고 inbox를 읽지 못함. 이벤트가 없어도 읽던 incident는 울리지 않음"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_inbox_backlog', values: '0x60'}
+      - {series: 'ontology_inbox_reads_total{source="alert"}', values: '0+2x20 40x40'}
+      - {series: 'ontology_inbox_reads_total{source="incident"}', values: '0+2x60'}
+    alert_rule_test:
+      - {eval_time: 38m, alertname: OntologyCollectorStopped, exp_alerts: []}
+      - eval_time: 42m
+        alertname: OntologyCollectorStopped
+        exp_alerts:
+          - exp_labels: {severity: page, source: alert}
+            exp_annotations: {summary: "수집기 alert: 15분 넘게 이벤트를 읽지도 쓰지도 않음"}
+  - name: "출처 장애로 재시도가 차 inbox를 더 읽지 않음. 재시도하는 동안은 멈춘 것이 아님"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_inbox_backlog', values: '0+1x60'}
+      - {series: 'ontology_inbox_reads_total{source="alert"}', values: '5x60'}
+      - {series: 'ontology_sync_lag_seconds_count{source="alert",type="Alert",result="retry"}', values: '0+100x60'}
+    alert_rule_test:
+      - {eval_time: 50m, alertname: OntologyCollectorStopped, exp_alerts: []}
+  - name: "프로세스가 사라짐. 5분 안에 다시 뜨면 울리지 않음"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_inbox_backlog', values: '0x10 stale _x3 0x10 stale'}
+    alert_rule_test:
+      - {eval_time: 16m, alertname: OntologyCollectorStopped, exp_alerts: []}
+      - eval_time: 31m
+        alertname: OntologyCollectorStopped
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations: {summary: "수집기: 프로세스가 지표를 내지 않음. 모든 이벤트의 반영이 멈춘 상태"}
+
+  # --- 그 밖의 반영 지연
+  - name: "PR의 10%가 6분을, 스레드의 10%가 3분을 넘김. 이슈는 4%라 울리지 않음"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_sync_lag_seconds_bucket{source="github",type="PullRequest",result="ok",le="360"}', values: '0+90x60'}
+      - {series: 'ontology_sync_lag_seconds_count{source="github",type="PullRequest",result="ok"}', values: '0+100x60'}
+      - {series: 'ontology_sync_lag_seconds_bucket{source="slack",type="Thread",result="ok",le="180"}', values: '0+90x60'}
+      - {series: 'ontology_sync_lag_seconds_bucket{source="slack",type="Thread",result="ok",le="360"}', values: '0+100x60'}
+      - {series: 'ontology_sync_lag_seconds_count{source="slack",type="Thread",result="ok"}', values: '0+100x60'}
+      - {series: 'ontology_sync_lag_seconds_bucket{source="issue",type="Issue",result="ok",le="360"}', values: '0+96x60'}
+      - {series: 'ontology_sync_lag_seconds_count{source="issue",type="Issue",result="ok"}', values: '0+100x60'}
+    alert_rule_test:
+      - {eval_time: 30m, alertname: OntologySyncLate, exp_alerts: []}
+      - eval_time: 32m
+        alertname: OntologySyncLate
+        exp_alerts:
+          - exp_labels: {severity: ticket, source: github, type: PullRequest}
+            exp_annotations: {summary: "수집기 github: PullRequest 이벤트의 10%가 신선도 목표의 3배를 30분 넘게 넘김"}
+          - exp_labels: {severity: ticket, source: slack, type: Thread}
+            exp_annotations: {summary: "수집기 slack: Thread 이벤트의 10%가 신선도 목표의 3배를 30분 넘게 넘김"}
+
+  # --- 접근 목록
+  - name: "저장소 둘의 접근 목록이 밀렸다가 맞춰짐"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_access_stale_repos{instance="a"}', values: '0x10 2x10 0x10'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: OntologyAccessListStale, exp_alerts: []}
+      - eval_time: 12m
+        alertname: OntologyAccessListStale
+        exp_alerts:
+          - exp_labels: {severity: ticket}
+            exp_annotations: {summary: "저장소 2개의 접근 목록을 1시간 넘게 맞추지 못함. 거둔 권한이 아직 남아 있을 수 있음"}
+      - {eval_time: 25m, alertname: OntologyAccessListStale, exp_alerts: []}
+
+  # --- 멈춘 재대조
+  - name: "주기가 15분인 알림은 45분, 1시간인 이슈는 3시간, 6시간인 저장소는 18시간. 실패는 끝난 것이 아님"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_reconcile_runs_total{source="alert",type="Alert",result="ok"}', values: '0 1x1500'}
+      - {series: 'ontology_reconcile_runs_total{source="alert",type="Alert",result="failed"}', values: '0+1x1500'}
+      - {series: 'ontology_reconcile_runs_total{source="issue",type="Issue",result="ok"}', values: '0 1x1500'}
+      - {series: 'ontology_reconcile_runs_total{source="github",type="Repo",result="ok"}', values: '0 1x1500'}
+    alert_rule_test:
+      - {eval_time: 59m, alertname: OntologyReconcileStopped, exp_alerts: []}
+      - eval_time: 62m
+        alertname: OntologyReconcileStopped
+        exp_alerts: &alert
+          - exp_labels: {severity: ticket, source: alert, type: Alert}
+            exp_annotations: {summary: "재대조 alert Alert: 주기의 세 배가 지나도록 한 번도 끝나지 않음. 놓친 이벤트가 고쳐지지 않는 상태"}
+      - {eval_time: 194m, alertname: OntologyReconcileStopped, exp_alerts: *alert}
+      - eval_time: 197m
+        alertname: OntologyReconcileStopped
+        exp_alerts: &both
+          - exp_labels: {severity: ticket, source: alert, type: Alert}
+            exp_annotations: {summary: "재대조 alert Alert: 주기의 세 배가 지나도록 한 번도 끝나지 않음. 놓친 이벤트가 고쳐지지 않는 상태"}
+          - exp_labels: {severity: ticket, source: issue, type: Issue}
+            exp_annotations: {summary: "재대조 issue Issue: 주기의 세 배가 지나도록 한 번도 끝나지 않음. 놓친 이벤트가 고쳐지지 않는 상태"}
+      - {eval_time: 1094m, alertname: OntologyReconcileStopped, exp_alerts: *both}
+      - eval_time: 1097m
+        alertname: OntologyReconcileStopped
+        exp_alerts:
+          - exp_labels: {severity: ticket, source: alert, type: Alert}
+            exp_annotations: {summary: "재대조 alert Alert: 주기의 세 배가 지나도록 한 번도 끝나지 않음. 놓친 이벤트가 고쳐지지 않는 상태"}
+          - exp_labels: {severity: ticket, source: github, type: Repo}
+            exp_annotations: {summary: "재대조 github Repo: 주기의 세 배가 지나도록 한 번도 끝나지 않음. 놓친 이벤트가 고쳐지지 않는 상태"}
+          - exp_labels: {severity: ticket, source: issue, type: Issue}
+            exp_annotations: {summary: "재대조 issue Issue: 주기의 세 배가 지나도록 한 번도 끝나지 않음. 놓친 이벤트가 고쳐지지 않는 상태"}
+  - name: "막 띄워 처음 한 번 끝난 값부터 있음. 다음 주기를 기다리는 동안은 울리지 않음"
+    interval: 1m
+    input_series:
+      - {series: 'ontology_reconcile_runs_total{source="alert",type="Alert",result="ok"}', values: '1x40'}
+      - {series: 'ontology_reconcile_runs_total{source="issue",type="Issue",result="ok"}', values: '1x170'}
+      - {series: 'ontology_reconcile_runs_total{source="github",type="Repo",result="ok"}', values: '1x1000'}
+    alert_rule_test:
+      - {eval_time: 40m, alertname: OntologyReconcileStopped, exp_alerts: []}
+      - {eval_time: 170m, alertname: OntologyReconcileStopped, exp_alerts: []}
+      - {eval_time: 1000m, alertname: OntologyReconcileStopped, exp_alerts: []}
+  - name: "재대조 프로세스가 없음"
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - {eval_time: 14m, alertname: OntologyReconcileStopped, exp_alerts: []}
+      - eval_time: 16m
+        alertname: OntologyReconcileStopped
+        exp_alerts:
+          - exp_labels: {severity: ticket}
+            exp_annotations: {summary: "재대조: 프로세스가 지표를 내지 않음. 놓친 이벤트가 고쳐지지 않는 상태"}

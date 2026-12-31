@@ -14,6 +14,8 @@ import (
 	"github.com/ai-workkit/bot-approval/signature"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 
 	"ontology/authz"
 	"ontology/defs"
@@ -50,10 +52,23 @@ type Recorder struct {
 	db      *pgxpool.Pool
 	set     defs.Set
 	actions map[string]defs.Action
+	unread  metric.Int64Counter
 }
 
-func NewRecorder(db *pgxpool.Pool, set defs.Set, actions map[string]defs.Action) *Recorder {
-	return &Recorder{db, set, actions}
+func NewRecorder(db *pgxpool.Pool, set defs.Set, actions map[string]defs.Action, meters metric.MeterProvider) (*Recorder, error) {
+	unread, err := meters.Meter("ontology/proposals").Int64Counter("ontology_execution_readback_failed_total",
+		metric.WithDescription("다시 읽은 대상이 승인 내용과 달라 실패한 실행의 수"))
+	if err != nil {
+		return nil, err
+	}
+	for name := range actions {
+		unread.Add(context.Background(), 0, ofAction(name)) // 시계열이 0에서 시작해야 첫 실패가 증가로 잡힘
+	}
+	return &Recorder{db, set, actions, unread}, nil
+}
+
+func ofAction(name string) metric.MeasurementOption {
+	return metric.WithAttributes(attribute.String("action", name))
 }
 
 // Decision은 승인 게이트에서 일어난 일 하나. Kind는 bot-approval의 approval.EventKind와 같은 이름.
@@ -168,7 +183,9 @@ func (r *Recorder) Execute(ctx context.Context, id, executor string, e Execution
 		return "", err
 	}
 	object, started, finished := "execution:"+e.Nonce, time.Unix(e.StartedAt, 0), time.Unix(e.FinishedAt, 0)
-	return r.within(ctx, id, func(tx pgx.Tx, p stored) error {
+	unread := "" // 되읽기에 실패한 액션
+	status, err := r.within(ctx, id, func(tx pgx.Tx, p stored) error {
+		unread = ""
 		if r.actions[p.action].Executor != executor {
 			return ErrWrongExecutor
 		}
@@ -199,6 +216,9 @@ func (r *Recorder) Execute(ctx context.Context, id, executor string, e Execution
 			return err
 		}
 		if e.Result == "failed" {
+			if strings.HasPrefix(e.Reason, "readback_") {
+				unread = p.action
+			}
 			return event(ctx, tx, id, "failed", e.Reason, "svc:"+executor, finished)
 		}
 		if err := event(ctx, tx, id, "executed", "", "svc:"+executor, finished); err != nil {
@@ -206,6 +226,10 @@ func (r *Recorder) Execute(ctx context.Context, id, executor string, e Execution
 		}
 		return r.edit(ctx, tx, id, p, action, finished)
 	})
+	if err == nil && unread != "" {
+		r.unread.Add(ctx, 1, ofAction(unread))
+	}
+	return status, err
 }
 
 // stored는 기록에 필요한 제안의 값.

@@ -125,9 +125,12 @@
 
 이름만 적은 것은 `collect/core/postgres_test.go`의 `TestPostgres` 아래에 있음. bot-runtime의 마이그레이션을 적용한 DB와 Temporal 개발 서버에서 실행함.
 
+## 지표
+
+- 반영 지연, inbox에 밀린 수, 읽은 횟수를 냄. 이름과 경보는 `alerts.md`에 있고 `OTEL_EXPORTER_OTLP_ENDPOINT`가 비면 보내지 않음
+
 ## 뒤 이슈에서 정할 것
 
 | 항목 | 이슈 |
 |---|---|
-| 반영 지연과 inbox에 밀린 수의 지표, 경보 | #37 |
 | bot-runtime DB에 접속할 ontology 역할 | 없음. bot-deploy `docs/design/roles.md`의 `runtime` 클러스터에 아직 없음 |

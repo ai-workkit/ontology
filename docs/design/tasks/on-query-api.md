@@ -24,7 +24,7 @@
 | 검색(OpenSearch), 부분 일치 | #30 |
 | 제안 API `GET /v1/proposals/{id}`와 제안의 쓰기 | #31. 같은 실행 파일에 더함 |
 | 방 구성원의 열람 확인 | #26 |
-| 지표 `ontology_api_request_duration_seconds`와 경보 | #37 |
+| 지표 `ontology_api_request_duration_seconds`와 경보 | #37. `docs/design/alerts.md` |
 | 실제 규모의 지연, 큰 표에 더할 인덱스 | #39 |
 | 사람의 SSO(OIDC) 토큰 검증 | 없음. 화면 서버가 사람을 확인하고 `person:<id>`를 넘김 |
 | 새 속성의 `backfilling` 표시(`architecture.md` 「장애와 재처리」) | 없음 |

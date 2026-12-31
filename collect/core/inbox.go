@@ -30,6 +30,16 @@ func (b *Inbox) Advance(ctx context.Context, last int64) error {
 	return nil
 }
 
+// Backlog는 커서 뒤에 남은 이벤트의 수.
+func (b *Inbox) Backlog(ctx context.Context) (left int64, err error) {
+	err = b.pool.QueryRow(ctx, `SELECT count(*) FROM inbox
+		WHERE id > (SELECT last_id FROM inbox_cursor WHERE consumer = 'ontology') AND state = 'stored'`).Scan(&left)
+	if err != nil {
+		return 0, fmt.Errorf("inbox에 밀린 수: %w", err)
+	}
+	return left, nil
+}
+
 // Read는 id가 after보다 큰 이벤트를 많아야 limit개의 id 범위에서 차례로 visit에 넘기고, 다음에 넘길 after를 돌려줌.
 // visit이 false를 돌려주면 그 이벤트까지만 읽음.
 func (b *Inbox) Read(ctx context.Context, after int64, limit int, visit func(Event) bool) (int64, error) {
@@ -45,7 +55,7 @@ func (b *Inbox) Read(ctx context.Context, after int64, limit int, visit func(Eve
 	if _, err := b.pool.Exec(ctx, "SET LOCAL lock_timeout = '1s'; SELECT pg_advisory_xact_lock(1768841839, 1)"); err != nil {
 		return after, fmt.Errorf("inbox의 앞선 넣기 기다리기: %w", err)
 	}
-	rows, err := b.pool.Query(ctx, `SELECT id, source, tenant, type, body FROM inbox
+	rows, err := b.pool.Query(ctx, `SELECT id, received_at, source, tenant, type, body FROM inbox
 		WHERE id > $1 AND id <= $2 AND state = 'stored' ORDER BY id`, after, *bound)
 	if err != nil {
 		return after, fmt.Errorf("inbox 읽기: %w", err)

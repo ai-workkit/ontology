@@ -24,12 +24,14 @@ import (
 
 	"github.com/ai-workkit/bot-approval/reqauth"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/metric"
 
 	"ontology/api"
 	"ontology/authz"
 	"ontology/defs"
 	"ontology/proposals"
 	"ontology/rules"
+	"ontology/telemetry"
 )
 
 // 두 풀을 합한 10은 bot-deploy의 PgBouncer가 ontology에 여는 연결 수(pool_size)와 같음.
@@ -261,7 +263,7 @@ func (p pools) close() {
 	p.checks.Close()
 }
 
-func routes(p pools, s settings, log *slog.Logger) (http.Handler, error) {
+func routes(p pools, s settings, meters metric.MeterProvider, log *slog.Logger) (http.Handler, error) {
 	mux := http.NewServeMux()
 	queries := authz.NewDecider(p.queries, s.roles)
 	mux.Handle("POST /v1/query", api.Query(queries, s.set, s.keys, log))
@@ -276,7 +278,10 @@ func routes(p pools, s settings, log *slog.Logger) (http.Handler, error) {
 		return nil, fmt.Errorf("ONTOLOGY_ACTION_CONFIG_FILE: %w", err)
 	}
 	mux.Handle("POST /v1/proposals", api.SubmitProposal(submitter, log))
-	recorder := proposals.NewRecorder(p.queries, s.set, s.actions)
+	recorder, err := proposals.NewRecorder(p.queries, s.set, s.actions, meters)
+	if err != nil {
+		return nil, err
+	}
 	mux.Handle("POST /v1/proposals/{id}/decisions", api.Decide(recorder, s.keys, log))
 	mux.Handle("POST /v1/proposals/{id}/executions", api.Execute(recorder, s.keys, log))
 	checks := authz.NewDecider(p.checks, s.roles)
@@ -302,7 +307,7 @@ func routes(p pools, s settings, log *slog.Logger) (http.Handler, error) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}
 	})
-	return mux, nil
+	return api.Measure(mux, meters)
 }
 
 func serve(ctx context.Context, log *slog.Logger) error {
@@ -315,7 +320,12 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 	defer p.close()
-	handler, err := routes(p, s, log)
+	meters, flush, err := telemetry.Meters(ctx, "ontology-api", log)
+	if err != nil {
+		return err
+	}
+	defer flush()
+	handler, err := routes(p, s, meters, log)
 	if err != nil {
 		return err
 	}

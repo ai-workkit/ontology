@@ -1,0 +1,32 @@
+# 열흘치를 봐서 5분마다 평가함. 나머지 경보는 ontology_test.yaml
+rule_files: [ontology.yaml]
+evaluation_interval: 5m
+
+tests:
+  # --- 재대조 drift. 5분마다 한 점, 하루에 288점
+  - name: "하루 10개를 고치던 Issue가 60개로 늘어남. 40개로 는 Commit과 하루 1개이던 Repo의 6개는 울리지 않음"
+    interval: 5m
+    input_series:
+      - {series: 'ontology_reconcile_drift_total{source="issue",type="Issue"}', values: '0+0.0347222x2592 90+0.2083333x432'}
+      - {series: 'ontology_reconcile_drift_total{source="github",type="Commit"}', values: '0+0.0347222x2592 90+0.1388889x432'}
+      - {series: 'ontology_reconcile_drift_total{source="github",type="Repo"}', values: '0+0.0034722x2592 9+0.0208333x432'}
+    alert_rule_test:
+      - {eval_time: 9d, alertname: OntologyReconcileDriftHigh, exp_alerts: []}
+      - eval_time: 10d1h
+        alertname: OntologyReconcileDriftHigh
+        exp_alerts:
+          - exp_labels: {severity: ticket, source: issue, type: Issue}
+            exp_annotations: {summary: "재대조 issue Issue: 하루에 60개를 고침. 지난 7일 중앙값의 5배를 넘어 이벤트를 놓치고 있을 수 있음"}
+  - name: "처음 띄운 날에는 모두 새로 써서 많이 고침"
+    interval: 5m
+    input_series:
+      - {series: 'ontology_reconcile_drift_total{source="github",type="Commit"}', values: '0 5000x1440'}
+    alert_rule_test:
+      - {eval_time: 1h, alertname: OntologyReconcileDriftHigh, exp_alerts: []}
+      - {eval_time: 1d, alertname: OntologyReconcileDriftHigh, exp_alerts: []}
+  - name: "지표가 사흘치뿐이라 하루 60개로 늘어도 견줄 중앙값이 없음"
+    interval: 5m
+    input_series:
+      - {series: 'ontology_reconcile_drift_total{source="issue",type="Issue"}', values: '0+0.0347222x576 20+0.2083333x432'}
+    alert_rule_test:
+      - {eval_time: 3d1h, alertname: OntologyReconcileDriftHigh, exp_alerts: []}

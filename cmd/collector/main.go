@@ -23,6 +23,7 @@ import (
 	"ontology/collect/core"
 	"ontology/collect/resync"
 	"ontology/collect/thread"
+	"ontology/telemetry"
 )
 
 // sources는 이 이미지에 든 수집기를 만드는 함수. 수집기마다 파일 하나(github.go 등)를 두고 그 init에서 더함.
@@ -72,6 +73,11 @@ func collect(ctx context.Context, stderr io.Writer) error {
 	}
 	defer inbox.Close()
 	log := slog.New(slog.NewJSONHandler(stderr, nil))
+	meters, flush, err := telemetry.Meters(ctx, "ontology-collector", log)
+	if err != nil {
+		return err
+	}
+	defer flush()
 	c, namespace, err := dialTemporal(ctx, log)
 	if err != nil {
 		return err
@@ -79,12 +85,15 @@ func collect(ctx context.Context, stderr io.Writer) error {
 	defer c.Close()
 	runs := []func(context.Context) error{
 		func(ctx context.Context) error {
-			return core.Run(ctx, c, core.NewInbox(inbox), core.NewStore(objects), built)
+			return core.Run(ctx, c, core.NewInbox(inbox), core.NewStore(objects), built, meters)
 		},
 		func(ctx context.Context) error { return resync.Run(ctx, c, inbox, objects, built, log) },
 	}
 	for _, source := range built {
 		if readers, ok := source.(access.Source); ok {
+			if err := access.Measure(meters, objects); err != nil {
+				return err
+			}
 			runs = append(runs, func(ctx context.Context) error { return access.Run(ctx, c, namespace, objects, readers, log) })
 		}
 		if rooms, ok := source.(*thread.Source); ok {

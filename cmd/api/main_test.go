@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -24,6 +25,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/metric/noop"
 )
 
 const nowhere = "postgres://ontology_api@127.0.0.1:1/ontology?sslmode=disable&pool_max_conns=50"
@@ -229,7 +231,7 @@ func TestPools(t *testing.T) {
 		t.Cleanup(pool.Close)
 		return pool
 	}
-	mux, err := routes(pools{named("queries"), named("checks")}, s, slog.New(slog.DiscardHandler))
+	mux, err := routes(pools{named("queries"), named("checks")}, s, noop.NewMeterProvider(), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +293,7 @@ func TestRoutesFails(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := routes(pools{}, s, slog.New(slog.DiscardHandler)); err == nil || !strings.Contains(err.Error(), name) {
+		if _, err := routes(pools{}, s, noop.NewMeterProvider(), slog.New(slog.DiscardHandler)); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: 오류 %v", name, err)
 		}
 	}
@@ -299,6 +301,10 @@ func TestRoutesFails(t *testing.T) {
 
 func TestRun_StopsOnSignal(t *testing.T) {
 	setUp(t)
+	var sent atomic.Bool
+	otlp := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { sent.Store(r.URL.Path == "/v1/metrics") }))
+	t.Cleanup(otlp.Close)
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", otlp.URL)
 	logs, stderr := io.Pipe()
 	code := make(chan int, 1)
 	go func() {
@@ -337,6 +343,9 @@ func TestRun_StopsOnSignal(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("신호를 받고 끝나지 않음")
+	}
+	if !sent.Load() {
+		t.Error("멈출 때 남은 지표를 보내지 않음")
 	}
 }
 

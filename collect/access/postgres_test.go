@@ -14,6 +14,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/testsuite"
 
@@ -200,9 +202,20 @@ func testExpiry(e env) {
 	src := listed(map[string][]string{"repo:1": {"a"}}, repos("1")...)
 	e.run(src, Report{Repos: 1, Marked: 1})
 	src.reposErr = errors.New("502")
+	reader := sdkmetric.NewManualReader()
+	if err := Measure(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)), e.sync); err != nil {
+		e.Fatal(err)
+	}
 	stale := func(ago string, want int64) {
 		e.Helper()
 		e.exec("UPDATE repo_access SET read_at = now() - $1::text::interval", ago)
+		var data metricdata.ResourceMetrics // 예약이 돌지 않아도 늘어남
+		if err := reader.Collect(e.Context(), &data); err != nil {
+			e.Fatal(err)
+		}
+		if got := data.ScopeMetrics[0].Metrics[0].Data.(metricdata.Gauge[int64]).DataPoints[0].Value; got != want {
+			e.Errorf("%s 전에 읽은 목록의 지표 %d, 기대값 %d", ago, got, want)
+		}
 		if report, err := Sync(e.Context(), e.sync, src, slog.New(slog.DiscardHandler)); err == nil || report.Stale != want {
 			e.Errorf("%s 전에 읽은 목록: %+v, %v", ago, report, err)
 		}
