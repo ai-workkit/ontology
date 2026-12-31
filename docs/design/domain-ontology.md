@@ -185,6 +185,7 @@ downstream: E <-calls*1..4- Endpoint -endpoint_of-> Service -service_in_repo-> R
 ```
 
 - `calls` 역방향 4단계까지는 Postgres 재귀 질의로 충분하다(architecture.md 「저장소」). 단계 상한은 API가 강제한다
+- 저장된 질의 `impact`로 있다. 서비스에 건 알림과 갈래마다의 뜻은 `stored-queries.md` 「영향 범위」. `calls`와 `service_in_repo`를 쓰는 수집기가 아직 없어 뒤 단계는 빈다
 - 결과에 각 Service의 담당 Team과 온콜 정보를 붙여 알릴 대상을 정한다
 
 ### 업무 보드

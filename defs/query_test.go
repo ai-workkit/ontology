@@ -62,6 +62,8 @@ func TestLoadQueriesRejects(t *testing.T) {
 		"연산자 자리의 파라미터":        {"depth>={days}", "depth{days}", "#/follow/0/where/1: placeholder"},
 		"값의 가운데에 적은 파라미터":     {"id=repo:{team}", "id={team}:x", "#/follow/0/where/0: placeholder"},
 		"조건 하나에 파라미터 둘":       {"id=repo:{team}", "id={team}{team}", "#/follow/0/where/0: placeholder"},
+		"차례로 붙은 둘 가운데 모르는 이름": {"id=repo:{team}", "id=repo:{team}/{other}", "#/follow/0/where/0: unknown_param"},
+		"갈래와 follow":          {"properties: [name]", "branches: [{name: a, via: [{link: a}], properties: [b]}]", "#/follow: schema/false"},
 		"파일 이름과 다른 name":      {"name: issues", "name: other", "#/name: name_mismatch"},
 		"bot-guard가 못 부르는 이름": {"name: issues", "name: my_issues", "#/name: schema/pattern"},
 	} {
@@ -78,6 +80,75 @@ func TestLoadQueriesRejects(t *testing.T) {
 	}
 	if _, err := loadQueries(t, fstest.MapFS{}); err == nil || !strings.Contains(err.Error(), "no_queries") {
 		t.Errorf("빈 폴더: 오류 %v", err)
+	}
+}
+
+const branchesQuery = `api_version: query.v1
+name: issues
+description: 테스트용 질의
+params:
+  - {name: alert, type: string, description: 알림}
+  - {name: at, type: int, min: 0, max: 9, description: 시각}
+  - {name: hops, type: int, min: 1, max: 4, default: 2, description: 단계}
+type: Alert
+where: ['id=alert:{alert}/{at}']
+branches:
+  - name: a
+    via: [{link: calls, depth_param: hops, where: ['route={alert}']}]
+    properties: [route]
+max_objects: 10
+timeout_seconds: 5
+`
+
+func TestLoadQueriesRejectsBranches(t *testing.T) {
+	for name, c := range map[string]struct{ from, to, want string }{
+		"응답의 속성":           {"max_objects", "properties: [name]\nmax_objects", "#/properties: schema/false"},
+		"정렬":               {"max_objects", "order: name\nmax_objects", "#/order: schema/false"},
+		"depth 5":          {"depth_param: hops", "depth: 5", "#/branches/0/via/0/depth: schema/maximum"},
+		"depth 둘":          {"depth_param: hops", "depth_param: hops, depth: 2", "#/branches/0/via/0: schema"},
+		"없는 depth 파라미터":    {"depth_param: hops", "depth_param: other", "#/branches/0/via/0/depth_param: depth_param"},
+		"글자인 depth 파라미터":   {"depth_param: hops", "depth_param: alert", "#/branches/0/via/0/depth_param: depth_param"},
+		"0부터인 depth 파라미터":  {"depth_param: hops", "depth_param: at", "#/branches/0/via/0/depth_param: depth_param"},
+		"쓰지 않는 depth 파라미터": {"depth_param: hops, ", "", "#/params/2: unused_param"},
+		"갈래의 조건의 모르는 파라미터": {"route={alert}", "route={other}", "#/branches/0/via/0/where/0: unknown_param"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if strings.Count(branchesQuery, c.from) != 1 {
+				t.Fatalf("바꿀 글 %q가 하나가 아님", c.from)
+			}
+			data := strings.Replace(branchesQuery, c.from, c.to, 1)
+			if _, err := loadQueries(t, fstest.MapFS{"queries/issues.yaml": {Data: []byte(data)}}); err == nil || !strings.Contains(err.Error(), "queries/issues.yaml"+c.want+": ") {
+				t.Errorf("오류 %v, 기대값 %s", err, c.want)
+			}
+		})
+	}
+}
+
+func TestQueryBindBranches(t *testing.T) {
+	queries, err := loadQueries(t, fstest.MapFS{"queries/issues.yaml": {Data: []byte(branchesQuery)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := queries["issues"]
+	for hops, want := range map[string]int{"": 2, "1": 1, "4": 4} {
+		given := map[string]string{"alert": "f", "at": "7"}
+		if hops != "" {
+			given["hops"] = hops
+		}
+		got, err := q.Bind(given)
+		if err != nil {
+			t.Fatal(err)
+		}
+		via := got.Branches[0].Via[0]
+		if got.Where[0] != "id=alert:f/7" || via.Depth != want || via.Where[0] != "route=f" {
+			t.Errorf("hops %q: 조건 %q, 갈래 %+v", hops, got.Where, via)
+		}
+	}
+	if via := q.Branches[0].Via[0]; via.Depth != 0 || via.Where[0] != "route={alert}" {
+		t.Errorf("정의가 바뀜: %+v", via)
+	}
+	if _, err := q.Bind(map[string]string{"alert": "f", "at": "7", "hops": "5"}); err == nil {
+		t.Error("상한을 넘은 hops를 받음")
 	}
 }
 

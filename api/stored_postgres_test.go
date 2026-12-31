@@ -33,14 +33,16 @@ func TestStoredQueriesPostgres(t *testing.T) {
 	roles := read(t, "../authz/testdata/roles.json", authz.ReadConfig)
 	roles.Markings["data:customer"] = []string{"team:data-access"}
 	key := readBotKey(t)
-	for name, test := range map[string]func(storedEnv){
+	tests := map[string]func(storedEnv){
 		"느린_엔드포인트":  testSlowEndpoints,
 		"업무_보드":     testBoard,
 		"볼_수_없는_객체": testStoredHidden,
 		"결과_상한":     testStoredLimit,
 		"시간_상한":     testStoredTimeout,
 		"봇의_범위":     testStoredScope,
-	} {
+	}
+	maps.Copy(tests, impactTests)
+	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			e := storedEnv{env: env{t, api, admin, authz.NewDecider(api, roles)}, key: key, queries: storedDefinitions(t)}
 			e.exec(`DO $$ DECLARE t regclass; BEGIN

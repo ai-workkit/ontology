@@ -101,6 +101,7 @@ func untrusted(err error) bool {
 }
 
 type object struct {
+	Branch     string         `json:"branch,omitzero"` // 갈래가 있는 저장된 질의에만 있음
 	Type       string         `json:"type"`
 	ID         string         `json:"id"`
 	ObservedAt time.Time      `json:"observed_at"`
@@ -165,6 +166,9 @@ func (p plan) run(ctx context.Context, tx pgx.Tx, s authz.Subject) (any, error) 
 	if p.ask.Count != nil {
 		return readCounts(rows)
 	}
+	if st.branches != nil {
+		return p.readBranches(rows, st.branches)
+	}
 	return p.readObjects(rows, st.typ)
 }
 
@@ -209,8 +213,33 @@ func (p plan) readObjects(rows pgx.Rows, typ string) (objects, error) {
 			out.Next = next
 			break
 		}
-		out.Objects = append(out.Objects, object{typ, *id, observed.UTC(), stale, jsontext.Value(*properties)})
+		out.Objects = append(out.Objects, object{"", typ, *id, observed.UTC(), stale, jsontext.Value(*properties)})
 		last.Key, last.ID = key, *id
+	}
+	rows.Close()
+	return out, rows.Err()
+}
+
+func (p plan) readBranches(rows pgx.Rows, branches []answered) (objects, error) {
+	out := objects{Objects: []object{}}
+	defer rows.Close()
+	for rows.Next() {
+		var total int
+		var n *int
+		var id, properties *string
+		var observed *time.Time
+		var stale *bool
+		if err := rows.Scan(&total, &n, &id, &observed, &stale, &properties); err != nil {
+			return objects{}, err
+		}
+		if total > p.max {
+			return objects{}, errTooManyObjects
+		}
+		if n == nil {
+			break
+		}
+		from := branches[*n]
+		out.Objects = append(out.Objects, object{from.name, from.typ, *id, observed.UTC(), stale, jsontext.Value(*properties)})
 	}
 	rows.Close()
 	return out, rows.Err()

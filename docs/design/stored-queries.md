@@ -1,6 +1,6 @@
 # 저장된 질의
 
-- 이슈: #28. 근거: ADR-0003, `architecture.md` 「질의」
+- 이슈: #28, #35. 근거: ADR-0003, `architecture.md` 「질의」
 - 코드: `queries/`(정의), `schema/query.v1.json`(형식), `defs/query.go`(읽기, 파라미터), `api/stored.go`(처리기). 문장을 만들고 거르는 코드는 `POST /v1/query`와 같음(`api/plan.go`)
 - 요청과 응답 형식의 원본은 `api/openapi.yaml`
 
@@ -35,7 +35,7 @@ Authorization: Bearer <wltoken.v1>
 | 403 | `query_not_allowed` | 토큰의 `queries`에 없는 이름, `propose` 범위의 토큰, 예약 실행이 아닌데 요청자가 없음 | 봇 정의를 고침 |
 | 403 | `unknown_subject` | 모르는 요청자나 퇴사자 | 다시 부르지 않음 |
 | 404 | `unknown_query` | 토큰에는 있지만 정의가 없음 | 등록부와 `queries/`를 맞춤 |
-| 422 | `too_many_objects` | 결과가 `max_objects`를 넘음. 일부도 주지 않음 | 파라미터로 좁힘 |
+| 422 | `too_many_objects` | 결과가 `max_objects`를 넘음. 갈래가 있으면 갈래마다의 객체를 더한 수. 일부도 주지 않음 | 파라미터로 좁힘 |
 | 503 | `query_unavailable` | 그 밖의 오류 | 다시 불러도 됨 |
 | 504 | `query_timeout` | `timeout_seconds`를 넘음 | 파라미터로 좁힘 |
 
@@ -68,7 +68,8 @@ timeout_seconds: 5
 | `params` | 없으면 파라미터를 받지 않음. `default`가 없으면 필수. 이름은 `^[a-z][a-z0-9_]{0,31}$` |
 | `type`, `where`, `follow`, `order` | `query.md`의 같은 필드와 같은 뜻 |
 | `without` | 시작 유형의 객체에서 뺄 것. 아래 「이어진 것을 빼기」 |
-| `properties` | 응답에 넣을 속성. 필수. 가림 속성과 공통 속성은 적지 못함 |
+| `branches` | 여러 유형으로 퍼지는 질의. 아래 「갈래」. `follow`, `order`, `properties`와 함께 쓰지 못함 |
+| `properties` | 응답에 넣을 속성. `branches`가 없으면 필수. 가림 속성과 공통 속성은 적지 못함 |
 | `max_objects` | 결과의 상한. 1에서 10,000. 필수 |
 | `timeout_seconds` | 시간의 상한. 1에서 10. 필수. 권한을 정하는 시간과 연결을 기다린 시간도 듦 |
 
@@ -81,6 +82,34 @@ timeout_seconds: 5
 - 경로와 단계는 각각 4개까지. `POST /v1/query`에는 없음. 요청이 여러 경로를 겹쳐 비싼 문장을 만들지 못하게 정의에만 둠
 - 부르는 쪽에게 보이는 객체와 링크만 지나감. 볼 수 없는 객체 때문에 빠지면 그 객체가 있다는 것이 드러남
 
+### 갈래
+
+`branches`는 시작 객체에서 차례로 넓혀 가는 갈래의 목록. 한 번 불러 유형이 다른 객체를 함께 받음. 응답의 객체에는 어느 갈래의 것인지 `branch`가 붙음.
+
+```yaml
+branches:
+  - name: services
+    via:
+      - {link: alert_on, to: Service}
+      - {from: endpoints, link: endpoint_of}
+    properties: [name, tier]
+```
+
+| 필드 | 뜻 |
+|---|---|
+| `name` | 갈래의 이름. 응답의 `branch` |
+| `via` | 이 갈래에 닿는 길. 여럿이면 합집합이고 닿는 유형이 같아야 함 |
+| `via[].from` | 떠나는 갈래. 앞에 적은 것만. 없으면 시작 객체 |
+| `via[].link`, `reverse`, `to`, `depth`, `where` | `follow`와 같은 뜻 |
+| `via[].depth_param` | `depth`를 이 `int` 파라미터의 값으로 정함. `min`이 1 이상이어야 함 |
+| `via[].before_start` | 닿은 객체의 `property`가 시작 객체의 `start`와 그 `hours`시간 전 사이. 양 끝을 포함하고 어느 쪽이든 비면 들지 않음 |
+| `properties` | 응답에 넣을 속성. 없으면 지나가기만 하고 응답에 넣지 않음 |
+
+- 단계의 상한은 둘. 링크 하나의 `depth`는 자유 질의와 같은 4, 정의 하나가 건너는 수의 합은 16. 넘는 정의가 있으면 API가 시작하지 않고, `depth_param`은 파라미터의 `max`로 셈
+- 단계마다 겹친 객체를 지우고 `depth`번에서 끝나므로 고리가 있어도 멈춤. 고리 위에 있으면 떠난 객체 자신도 닿은 것에 듦
+- 같은 객체가 여러 갈래에 있으면 갈래마다 한 번씩 나옴. 순서는 갈래를 적은 순서, 그 안에서는 ID 순서
+- `POST /v1/query`에는 없음. 자유 질의의 상한은 4단계 그대로
+
 파라미터의 형
 
 | `type` | 받는 값 | 쓸 수 있는 속성 |
@@ -89,7 +118,7 @@ timeout_seconds: 5
 | `int` | `min` 이상 `max` 이하의 정수. `min`과 `max`는 필수 | `int`, `float`, `string` |
 
 - `string`의 글자는 bot-guard 프록시가 쿼리 값으로 보내는 글자와 같음. 조건의 연산자(`=`, `>` 등)가 들 수 없어 값이 조건의 뜻을 바꾸지 못함
-- `{이름}`은 조건의 값 끝에 하나만 둠. `id=issue:{issue}`처럼 앞에 글자를 둘 수 있음. 속성과 연산자 자리에는 두지 못함
+- `{이름}`은 조건의 값 끝에 하나, 또는 `/`나 `#`로 이은 둘을 둠. `id=issue:{issue}`처럼 앞에 글자를 둘 수 있음. `/`와 `#`는 파라미터의 값에 들 수 없어 둘의 경계가 바뀌지 않음. 속성과 연산자 자리에는 두지 못함
 - 시각과 참거짓 속성에는 파라미터를 걸지 못함. 필요한 질의가 생기면 형을 더함
 - 세기(`count`)는 없음. 쓰는 질의가 생기면 더함
 
@@ -107,6 +136,7 @@ timeout_seconds: 5
 | `board-issues` | `team`(slug) | 팀이 `repo_owned_by`로 소유한 저장소의 끝나지 않은 `Issue` | work-bot#15 |
 | `board-issue-prs` | `issue`(GitHub node ID) | 그 이슈를 `pr_fixes`로 해결하는 `PullRequest` | work-bot#15 |
 | `board-issue-checks` | `issue`(GitHub node ID) | 그 이슈를 해결하는 열린 PR의 모든 커밋에서 돈 `CheckRun` | work-bot#15 |
+| `impact` | `fingerprint`, `fired_ms`, `hops`(1~4, 없으면 4) | 알림 하나의 앞 단계와 뒤 단계. 아래 「영향 범위」 | #35 |
 
 - `issue`는 객체 ID에서 `issue:`를 뺀 것. 프록시가 `:`를 보내지 못함
 - 업무 보드는 이슈와 팀 단위. 사람별로 묶는 질의를 두지 않고 `reporter`는 응답에 넣지 않음. `assignee`는 비었는지 보는 데 씀
@@ -126,6 +156,26 @@ timeout_seconds: 5
 - 이슈가 닫히면 다시 나오고 다시 열리면 다시 빠짐
 - 제안을 볼 수 없는 사람에게는 빠지지 않음. 같은 후보를 다시 제안하면 접수할 때 `no_open_duplicate`가 거부함
 - 제안은 보이고 이슈는 볼 수 없으면 닫혔는지 알 수 없어 계속 빠짐. 지워진 이슈도 같음
+
+### 영향 범위
+
+`impact`는 알림이 가리키는 엔드포인트나 서비스에서 두 쪽으로 퍼짐.
+
+| `branch` | 객체 |
+|---|---|
+| `endpoints` | 알림이 가리키는 `Endpoint`. 서비스에 건 알림이면 그 서비스의 전부 |
+| `services` | 알림이 가리키는 `Service`나 위 엔드포인트의 서비스 |
+| `deploys` | 그 서비스에서 알림이 울리기 전 6시간 안에 시작한 `Deploy` |
+| `pull_requests` | 그 배포에 새로 든 커밋의 `PullRequest` |
+| `callers` | 위 엔드포인트를 `hops`단계 안에서 부르는 `Endpoint` |
+| `calling_services` | 그 엔드포인트의 `Service` |
+| `teams` | `services`와 `calling_services`의 저장소를 소유한 `Team` |
+
+- `fingerprint`와 `fired_ms`는 객체 ID `alert:<지문>/<울린 시각의 유닉스 밀리초>`의 두 부분. 같은 지문도 울릴 때마다 다른 알림이고, 프록시가 `/`를 보내지 못해 나눠 받음
+- 없는 알림과 볼 수 없는 알림은 모두 빈 목록
+- 비어 있는 갈래가 「영향 없음」을 뜻하지 않음. 지금은 `calls`와 `service_in_repo`를 쓰는 수집기가 없어 `callers`, `calling_services`, `teams`가 늘 빔. `Service`를 쓰는 수집기도 없어 손으로 넣지 않으면 `services`와 그 뒤의 `deploys`, `pull_requests`도 빔
+- 1,000개를 넘으면 422. `hops`를 줄여 다시 부름
+- 배포의 6시간은 `domain-ontology.md` 「영향 범위 추적」의 값
 
 ### 만들지 못한 것
 
@@ -201,6 +251,10 @@ max = 336
 | 응답의 속성 | `properties`를 보지 않음, 가림 속성을 막지 않음 | `업무_보드`, `TestNewStoredRejects` |
 | 이어진 것을 빼기 | 경로나 조건을 하나씩 뺌, 안쪽 `without`을 보지 않음 | `처리_중인_엔드포인트` |
 | 이어진 것을 빼기 | 지나는 객체의 거름을 뺌 | `TestStoredDefinitions`, `볼_수_없는_링크` |
+| 단계 상한 | 링크 하나의 4단계나 정의의 16단계를 보지 않음, 자유 질의에도 16을 씀 | `TestNewStoredRejects`, `TestQueryStepLimit` |
+| 단계 상한 | `hops`의 범위를 보지 않음 | `TestQueryBindBranches`, `TestStoredQuery` |
+| 고리 | 단계마다 겹친 객체를 지우지 않음 | `영향_범위의_고리` |
+| 배포의 기간 | `before_start`의 앞이나 뒤 경계를 뺌 | `영향_범위` |
 | 정의의 검사 | 시작할 때 문장을 만들어 보지 않음, `{이름}`의 자리를 보지 않음 | `TestNewStoredRejects`, `TestLoadQueriesRejects` |
 
 ## 한계
