@@ -312,7 +312,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ProposalStatus'}
-              example: {proposal_id: p-1, status: executed, expires_at: 1800003600, execution: {result: succeeded, readback_ok: true, started_at: 1800000000, finished_at: 1800000003}}
+              example: {proposal_id: p-1, status: executed, requested_by: 'bot:example', on_behalf_of: 'person:1', expires_at: 1800003600, execution: {result: succeeded, readback_ok: true, started_at: 1800000000, finished_at: 1800000003}}
         '401':
           description: unauthorized. 서명이 없거나 틀림
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -683,11 +683,13 @@ components:
         external_ref: {type: string, description: 바깥 시스템의 결과 ID. 2048바이트까지}
     ProposalStatus:
       type: object
-      required: [proposal_id, status]
+      required: [proposal_id, status, requested_by, on_behalf_of]
       properties:
         proposal_id: {type: string}
         status: {enum: [pending, approved, refused, rejected, expired, executed, failed]}
         refusal: {type: string, description: 거부하거나 실패한 이유의 코드. 없으면 필드가 없음}
+        requested_by: {type: string, description: '제안한 봇(bot:<id>)'}
+        on_behalf_of: {type: string, description: '봇에게 요청한 사람(person:<id>). 예약 실행처럼 사람이 없으면 빈 글자'}
         expires_at: {type: integer, description: 승인의 기한. 유닉스 초. 기한이 없으면 필드가 없음}
         execution:
           type: object

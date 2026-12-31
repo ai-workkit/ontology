@@ -312,11 +312,13 @@ func Read(ctx context.Context, db *pgxpool.Pool, id string) (Proposal, error) {
 
 // State는 제안이 지금까지 온 곳. 제안의 내용, 승인자, 외부 ID는 넣지 않음. 외부 ID에는 차단한 대역처럼 파라미터의 값이 들 수 있음.
 type State struct {
-	ID        string  `json:"proposal_id"`
-	Status    string  `json:"status"`
-	Refusal   string  `json:"refusal,omitempty"` // 거부하거나 실패한 이유의 코드
-	ExpiresAt int64   `json:"expires_at,omitempty"`
-	Execution *Result `json:"execution,omitempty"`
+	ID          string  `json:"proposal_id"`
+	Status      string  `json:"status"`
+	Refusal     string  `json:"refusal,omitempty"` // 거부하거나 실패한 이유의 코드
+	RequestedBy string  `json:"requested_by"`
+	OnBehalfOf  string  `json:"on_behalf_of"` // 사람이 요청하지 않았으면 빈 글자
+	ExpiresAt   int64   `json:"expires_at,omitempty"`
+	Execution   *Result `json:"execution,omitempty"`
 }
 
 // Result는 실행기가 확정한 실행의 결과.
@@ -337,10 +339,10 @@ func ReadState(ctx context.Context, db *pgxpool.Pool, id string) (State, error) 
 		var expires, started, finished *time.Time
 		var result *string
 		var readback *bool
-		err := tx.QueryRow(ctx, `SELECT p.status, coalesce(e.refusal, ''), p.expires_at, x.result, x.readback_ok, x.started_at, x.observed_at
+		err := tx.QueryRow(ctx, `SELECT p.status, coalesce(e.refusal, ''), p.requested_by, p.on_behalf_of, p.expires_at, x.result, x.readback_ok, x.started_at, x.observed_at
 			FROM obj_proposal p LEFT JOIN proposal_event e ON e.proposal = p.id AND e.status = p.status
 			LEFT JOIN link_execution_of l ON l.to_id = p.id LEFT JOIN obj_execution x ON x.id = l.from_id
-			WHERE p.id = $1 AND p.deleted_at IS NULL`, idPrefix+id).Scan(&s.Status, &s.Refusal, &expires, &result, &readback, &started, &finished)
+			WHERE p.id = $1 AND p.deleted_at IS NULL`, idPrefix+id).Scan(&s.Status, &s.Refusal, &s.RequestedBy, &s.OnBehalfOf, &expires, &result, &readback, &started, &finished)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}

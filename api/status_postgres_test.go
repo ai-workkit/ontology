@@ -34,8 +34,10 @@ func testProposalStatus(e proposalEnv) {
 		}
 		return a
 	}
+	// 요청자는 어느 상태에서나 같은 값으로 나옴
 	check := func(a proposalAnswer, want string) {
 		e.Helper()
+		want = strings.Replace(want, `"expires_at":T`, `"requested_by":"bot:ops-board","on_behalf_of":"person:1","expires_at":T`, 1)
 		e.equal("상태", e.status(a.ProposalID, a.ExpiresAt), want)
 	}
 	signed := map[string]any{"kind": "signed", "at": finished - 10}
@@ -71,6 +73,12 @@ func testProposalStatus(e proposalEnv) {
 	a = propose()
 	e.exec("INSERT INTO proposal_event (id, proposal, status, actor, occurred_at) VALUES ('proposal_event:x', 'proposal:' || $1, 'expired', 'svc:approval', now())", a.ProposalID)
 	check(a, `200 {"proposal_id":"ID","status":"expired","expires_at":T}`)
+
+	// 사람이 요청하지 않은 제안도 필드를 빼지 않음. 요청자를 주지 않는 옛 서버와 구분됨
+	e.object("team", "team:ops", "{}", `{}`)
+	scheduled := e.propose(block("203.0.113.200/32", nil), map[string]any{"trigger": "schedule", "on_behalf_of": nil, "act_chain": []string{"bot:ops-board"}})
+	e.equal("예약 실행의 상태", e.status(scheduled.ProposalID, scheduled.ExpiresAt),
+		`200 {"proposal_id":"ID","status":"pending","requested_by":"bot:ops-board","on_behalf_of":"","expires_at":T}`)
 
 	refused := e.propose(block("10.0.0.0/24", nil), nil)
 	if refused.Refusal == "" {
