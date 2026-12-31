@@ -7,6 +7,7 @@
 | `POST /v1/proposals` | `propose` 범위의 봇 토큰(wltoken.v1) | 제안을 기록하고 접수시킴. 승인 카드를 돌려줌 |
 | `GET /v1/proposals/{id}` | `approval`의 서명 | 승인할 내용. 형식은 bot-approval `docs/gate-api.md` 「제안 API 응답 형식」 |
 | `GET /v1/proposals/{id}/status` | `bot-runtime`의 서명 | 끝난 제안까지 지금 상태. 내용과 승인자는 주지 않음 |
+| `GET /v1/proposals/{id}/sign-check` | `approval`의 서명 | 서명 직전에 다시 본 규칙과 대상의 지금 커밋 |
 | `POST /v1/proposals/{id}/decisions` | `approval`의 서명 | 승인 게이트의 결정 하나를 기록함 |
 | `POST /v1/proposals/{id}/executions` | `guard`나 `publisher`의 서명 | 실행 결과를 기록하고 정의의 `ontology_edits`를 적용함 |
 | `GET /v1/reviews/{id}` | `guard`의 서명 | 게시기가 올린 리뷰의 기록. 아래 「리뷰를 숨기기 전의 조회」 |
@@ -110,6 +111,37 @@
 - `omitted`는 값을 넣지 않은 속성. 가림 속성(도구 ID, 작성자 로그인)과 1KiB를 넘는 값, 값의 합이 128KiB를 넘은 뒤의 속성. bot-approval의 클라이언트가 256KiB를 넘는 응답을 버리기 때문. 큰 값도 달라졌는지는 `changed`로 알 수 있음
 - `viewer`가 없으면 응답이 전과 같음. 접수와 서명은 근거를 쓰지 않으므로 붙이지 않음
 - `viewer`가 `person:`으로 시작하지 않거나 둘이면 400. 근거를 읽지 못하면 제안도 돌려주지 않고 503
+
+## 서명 직전 확인
+
+`GET /v1/proposals/{id}/sign-check`. 승인 게이트가 승인을 누를 때마다 부름. 형식은 bot-approval `docs/gate-api.md` 「서명 직전 확인 API」. 코드는 `proposals/sign.go`.
+
+```json
+{"proposal_id": "p-1", "action_type_version": "0123456789abcdef", "checked": ["public_only", "max_width", "not_allowlisted", "no_active_overlap"],
+ "refused": "no_active_overlap", "current_sha": "", "stale": false}
+```
+
+- 부를 때마다 정의의 `stages`에 `sign`이 있는 규칙을 적은 순서로 다시 돌림. 접수할 때의 판정과 기록한 `bound_sha`는 돌려주지 않음
+- 규칙은 접수할 때처럼 모든 객체를 보는 주체로 읽고, 규칙과 커밋을 트랜잭션 하나의 같은 상태에서 읽음. 상한(`limits`)과 기한은 보지 않음
+- 처음 어긋난 규칙이 `refused`이고 뒤의 규칙은 돌리지 않음. `checked`에는 어긋난 규칙까지 들어 있음
+- `current_sha`는 `bind_sha`가 `repo_head`이고 대상이 `PullRequest`일 때 그 객체의 지금 `head_sha`. GitHub에 바로 묻지 않으므로 수집이 늦은 만큼 옛 커밋일 수 있음
+- `stale`은 읽은 객체 가운데 하나라도 `query.md` 「`stale`」이 참인지. 링크는 떠나는 쪽 객체와 함께 쓰이므로 그 객체를 봄. 다시 읽지 않는 기록(`Proposal`, 끝난 `Alert` 등)은 세지 않음
+- 첨부의 내용을 읽는 규칙(`attachment_paths_changed`, `attachment_items_max`)은 돌리지 못함. 첨부는 해시만 저장함. `checked`에서 빠지므로 게이트가 서명하지 않음
+
+| 상태 | `code` | 때 |
+|---|---|---|
+| 401, 403, 413 | `unauthorized`, `wrong_caller`, `too_large` | 서명이 틀림, `approval`이 아님, 본문이 4KiB를 넘음 |
+| 404 | `unknown_proposal` | 없거나 거부되거나 끝난 제안. `GET /v1/proposals/{id}`와 같음 |
+| 409 | `action_changed` | 제안한 뒤 정의가 바뀜. 새 제안이 필요함 |
+| 503 | `sign_check_unavailable` | 규칙을 돌리지 못함, 대상의 지금 커밋을 모름, 1.5초를 넘김 |
+
+액션마다 게이트가 서명할 수 있는지
+
+| 액션 | 결과 |
+|---|---|
+| `post_review_comment` | 서명하지 못함. 첨부를 읽는 규칙 둘이 `checked`에 없음 |
+| `open_pr`, `promote_deploy`, `rollback_deploy` | 접수할 때 `bound_sha_unknown`으로 거부돼 여기까지 오지 않음. 만들 PR의 저장소와 설정 저장소의 지금 커밋이 온톨로지에 없음 |
+| 나머지 | 서명할 수 있음 |
 
 ## 승인 기록
 
@@ -218,7 +250,8 @@ bot-guard는 `dismiss_review_comment`를 실행하기 직전에 `GET /v1/reviews
 
 ## 한계
 
-- 서명 단계의 검증은 아직 돌지 않음. `action-types.md`는 서명 직전에 규칙을 다시 보라고 하지만 게이트에는 규칙을 부르는 코드가 없음
+- 서명 단계의 검증은 게이트가 「서명 직전 확인」을 부르도록 켠 액션에서만 돎
+- 서명 직전 확인의 `stale`은 읽은 객체만 봄. 겹치는 차단이나 열린 장애가 수집되지 않아 없는 것은 알아채지 못함
 - `bound_sha`가 있는 제안은 게이트가 `bound_sha_unsupported`로 거부함. `post_review_comment`는 게이트가 지원할 때까지 접수되지 않음
 - bot-approval은 아직 `viewer`를 보내지 않음. 보내기 전까지 승인자는 근거의 값을 보지 못함
 - 첨부의 내용을 승인자와 실행기에 넘기는 길이 없음. 승인 문서에는 해시만 있음

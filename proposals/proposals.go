@@ -234,12 +234,10 @@ func (s *Submitter) judge(ctx context.Context, tx pgx.Tx, d draft, in rules.Inpu
 		}
 	}
 	if d.action.Submission.BindSHA != "none" {
-		if d.action.Submission.BindSHA == "repo_head" && d.action.Target.ObjectType == "PullRequest" {
-			if err := tx.QueryRow(ctx, "SELECT coalesce(head_sha, '') FROM obj_pull_request WHERE id = $1", d.target).Scan(&bound); err != nil {
-				return "", nil, err
-			}
+		if bound, err = currentSHA(ctx, tx, d.action, d.target); err != nil {
+			return "", nil, err
 		}
-		if !shaValue.MatchString(bound) {
+		if bound == "" {
 			return "", &rules.Refusal{Code: "bound_sha_unknown", Message: "승인에 묶을 커밋을 정하지 못함"}, nil
 		}
 	}
@@ -275,40 +273,49 @@ type Proposal struct {
 	RecordedAt    int64                  `json:"recorded_at"` // 하루 수 API가 날을 정하는 observed_at. API 서버의 시각
 	EvidenceRefs  []string               `json:"-"`
 	HistoryFrom   time.Time              `json:"-"` // 이력에 처음 생긴 때. 근거의 이력과 견주도록 DB의 시각
+	run           string                 // 제안한 실행의 BotRun ID
 }
 
 // Read는 승인을 기다리거나 승인된 제안 하나. 거부하거나 끝난 제안은 승인하지 못하게 ErrNotFound로 답함.
 func Read(ctx context.Context, db *pgxpool.Pool, id string) (Proposal, error) {
-	p := Proposal{ID: id}
+	var p Proposal
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		if err := authz.SeeAll(ctx, tx); err != nil {
 			return err
 		}
-		var params, attachments []byte
-		var order []string
-		var expires, recorded time.Time
-		err := tx.QueryRow(ctx, `SELECT action_type, action_type_version, target_ref, params, param_order, attachments, reason, bound_sha, requested_by, on_behalf_of,
-				expires_at, traceparent, observed_at, evidence_refs, coalesce((SELECT min(h.valid_from) FROM object_history('obj_proposal', id) h), valid_from)
-			FROM obj_proposal WHERE id = $1 AND deleted_at IS NULL AND status IN ('pending', 'approved')`, idPrefix+id).Scan(&p.ActionType, &p.ActionVersion, &p.Target,
-			&params, &order, &attachments, &p.Reason, &p.BoundSHA, &p.RequestedBy, &p.OnBehalfOf, &expires, &p.TraceParent,
-			&recorded, &p.EvidenceRefs, &p.HistoryFrom)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		p.ExpiresAt, p.RecordedAt = expires.Unix(), recorded.Unix()
-		if err := json.Unmarshal(attachments, &p.Attachments); err != nil {
-			return err
-		}
-		p.Params, err = inOrder(params, order)
+		var err error
+		p, err = readOpen(ctx, tx, id)
 		return err
 	})
 	if err != nil {
 		return Proposal{}, err
 	}
 	return p, nil
+}
+
+// readOpen은 authz.SeeAll 뒤의 트랜잭션에서 Read가 돌려줄 제안을 읽음.
+func readOpen(ctx context.Context, tx pgx.Tx, id string) (Proposal, error) {
+	p := Proposal{ID: id}
+	var params, attachments []byte
+	var order []string
+	var expires, recorded time.Time
+	err := tx.QueryRow(ctx, `SELECT action_type, action_type_version, target_ref, params, param_order, attachments, reason, bound_sha, requested_by, on_behalf_of,
+			expires_at, traceparent, observed_at, evidence_refs, coalesce((SELECT min(h.valid_from) FROM object_history('obj_proposal', id) h), valid_from), coalesce(run, '')
+		FROM obj_proposal WHERE id = $1 AND deleted_at IS NULL AND status IN ('pending', 'approved')`, idPrefix+id).Scan(&p.ActionType, &p.ActionVersion, &p.Target,
+		&params, &order, &attachments, &p.Reason, &p.BoundSHA, &p.RequestedBy, &p.OnBehalfOf, &expires, &p.TraceParent,
+		&recorded, &p.EvidenceRefs, &p.HistoryFrom, &p.run)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Proposal{}, ErrNotFound
+	}
+	if err != nil {
+		return Proposal{}, err
+	}
+	p.ExpiresAt, p.RecordedAt = expires.Unix(), recorded.Unix()
+	if err := json.Unmarshal(attachments, &p.Attachments); err != nil {
+		return Proposal{}, err
+	}
+	p.Params, err = inOrder(params, order)
+	return p, err
 }
 
 // State는 제안이 지금까지 온 곳. 제안의 내용, 승인자, 외부 ID는 넣지 않음. 외부 ID에는 차단한 대역처럼 파라미터의 값이 들 수 있음.

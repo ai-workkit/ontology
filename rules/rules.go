@@ -4,6 +4,7 @@ package rules
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -65,6 +66,9 @@ type Refusal struct {
 }
 
 func (r *Refusal) Error() string { return r.Code + ": " + r.Message }
+
+// ErrNoAttachment는 규칙이 읽을 첨부의 바이트를 받지 못했다는 뜻임.
+var ErrNoAttachment = errors.New("첨부의 바이트가 없음")
 
 // call은 규칙 하나의 실행임.
 type call struct {
@@ -177,7 +181,7 @@ func (c call) attachment() ([]byte, error) {
 	}
 	data, ok := c.Attachments[name]
 	if !ok {
-		return nil, fmt.Errorf("첨부 %q가 없음", name)
+		return nil, fmt.Errorf("%w: %q", ErrNoAttachment, name)
 	}
 	return data, nil
 }

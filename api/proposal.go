@@ -26,6 +26,7 @@ const (
 	proposalTimeout = time.Second
 	proposalReader  = "approval"
 	statusReader    = "bot-runtime"
+	signTimeout     = 1500 * time.Millisecond // 부르는 게이트의 기한 2초보다 짧음
 )
 
 var proposalID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
@@ -165,6 +166,39 @@ func ProposalStatus(db *pgxpool.Pool, keys map[string][]reqauth.Key, log *slog.L
 			refuse(w, http.StatusServiceUnavailable, "proposal_unavailable")
 		default:
 			reply(w, http.StatusOK, state)
+		}
+	})
+}
+
+// SignChecker는 서명 직전에 제안을 다시 판정하는 쪽. *proposals.SignChecker가 구현함.
+type SignChecker interface {
+	Check(ctx context.Context, id string, stale func(defs.Object) string) (proposals.SignCheck, error)
+}
+
+// SignCheck는 GET /v1/proposals/{id}/sign-check. 승인 게이트가 서명하기 직전에 부르고, 부를 때마다 지금 상태로 판정함.
+func SignCheck(checker SignChecker, keys map[string][]reqauth.Key, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := signedBody(w, r, keys, proposalReader, maxProposalBody); !ok {
+			return
+		}
+		id := r.PathValue("id")
+		if !proposalID.MatchString(id) {
+			refuse(w, http.StatusNotFound, "unknown_proposal")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), signTimeout)
+		defer cancel()
+		check, err := checker.Check(ctx, id, stale)
+		switch {
+		case errors.Is(err, proposals.ErrNotFound):
+			refuse(w, http.StatusNotFound, "unknown_proposal")
+		case errors.Is(err, proposals.ErrActionChanged):
+			refuse(w, http.StatusConflict, "action_changed")
+		case err != nil:
+			log.ErrorContext(ctx, "서명 직전에 제안을 확인하지 못함", "error", err)
+			refuse(w, http.StatusServiceUnavailable, "sign_check_unavailable")
+		default:
+			reply(w, http.StatusOK, check)
 		}
 	})
 }

@@ -241,6 +241,7 @@ func TestPools(t *testing.T) {
 		{"POST", "/v1/authz/room-check", "bot-runtime", "0e", `{"members": ["slack:T0EXAMPLE/U1"], "evidence": ["repo:1"]}`, "checks"},
 		{"POST", "/v1/proposals", "", "", `{"action": "block_ip"}`, "queries"},
 		{"GET", "/v1/proposals/p-1", "approval", "0a", "", "checks"},
+		{"GET", "/v1/proposals/p-1/sign-check", "approval", "0a", "", "checks"},
 		{"GET", "/v1/proposals/p-1/status", "bot-runtime", "0e", "", "checks"},
 		{"POST", "/v1/proposals/p-1/decisions", "approval", "0a", `{"kind": "signed", "at": 1}`, "queries"},
 		{"POST", "/v1/proposals/p-1/executions", "guard", "0f", `{"nonce": "0af7651916cd43dd8448eb211c80319c", "key_id": "k", "executor_version": "1", "started_at": 1, "finished_at": 1, "result": "succeeded", "reason": "readback_ok"}`, "queries"},
