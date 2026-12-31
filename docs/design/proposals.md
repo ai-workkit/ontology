@@ -63,6 +63,36 @@
 - `pending`과 `approved`만 돌려줌. 거부되거나 끝난 제안은 404라 승인할 수 없음
 - 비공개 표지가 붙은 제안도 돌려줌. 승인자가 볼 카드는 게이트가 만들고, 누가 승인할 수 있는지는 `role-check`가 봄
 
+### 승인자가 보는 근거
+
+`GET /v1/proposals/{id}?viewer=person:<id>`는 응답에 `evidence`를 더함. `evidence_refs`와 순서와 수가 같음
+
+```json
+"evidence": [
+  {"state": "changed", "type": "Alert", "id": "alert:1", "observed_at": "2026-12-31T00:05:00Z", "stale": false,
+   "changed": ["severity"], "omitted": [], "now": {"severity": "page"}, "then": {"severity": "low"}},
+  {"state": "unavailable", "stale": null, "changed": [], "omitted": []}
+]
+```
+
+(`now`와 `then`에는 유형의 속성이 모두 있음. 여기서는 하나만 적음)
+
+| `state` | 뜻 |
+|---|---|
+| `same` | 제안한 뒤 값이 그대로임 |
+| `changed` | 값이 달라짐. 달라진 속성은 `changed` |
+| `deleted` | 출처에서 지워짐. `now`가 없고 `then`만 있음 |
+| `unavailable` | 없거나 `viewer`가 볼 수 없음. 둘을 구분하지 않고 유형과 ID도 주지 않음 |
+
+- `now`는 온톨로지의 지금 값, `then`은 제안을 기록한 때의 값. 뒤의 것은 이력에서 찾고, 찾지 못하면 `then`이 없고 `changed`임
+- `stale`은 `query.md` 「`stale`」과 같음. 재대조가 다시 읽지 않는 객체와 지워진 객체는 `null`
+- 다시 읽기만 한 객체(`observed_at`, `source_version`만 바뀜)는 `same`
+- 볼 수 있는지는 `viewer`의 지금 표지와 객체의 지금 표지로 판단함. 모르는 사람과 퇴사자는 모두 `unavailable`
+- 게이트는 `unavailable`인 근거를 지우지 말고 승인자에게 「볼 수 없는 근거가 있음」을 알려야 함. 값은 `viewer`에게만 보이는 자리에 씀. 방에 게시하는 카드에 넣으면 못 보는 사람에게도 보임
+- `omitted`는 값을 넣지 않은 속성. 가림 속성(도구 ID, 작성자 로그인)과 1KiB를 넘는 값, 값의 합이 128KiB를 넘은 뒤의 속성. bot-approval의 클라이언트가 256KiB를 넘는 응답을 버리기 때문. 큰 값도 달라졌는지는 `changed`로 알 수 있음
+- `viewer`가 없으면 응답이 전과 같음. 접수와 서명은 근거를 쓰지 않으므로 붙이지 않음
+- `viewer`가 `person:`으로 시작하지 않거나 둘이면 400. 근거를 읽지 못하면 제안도 돌려주지 않고 503
+
 ## 승인 기록
 
 승인 게이트가 일어난 일마다 하나씩 보냄. `kind`는 bot-approval `approval.EventKind`와 같은 이름.
@@ -121,6 +151,7 @@
 
 - 서명 단계의 검증은 아직 돌지 않음. `action-types.md`는 서명 직전에 규칙을 다시 보라고 하지만 게이트에는 규칙을 부르는 코드가 없음
 - `bound_sha`가 있는 제안은 게이트가 `bound_sha_unsupported`로 거부함. `post_review_comment`는 게이트가 지원할 때까지 접수되지 않음
+- bot-approval은 아직 `viewer`를 보내지 않음. 보내기 전까지 승인자는 근거의 값을 보지 못함
 - 첨부의 내용을 승인자와 실행기에 넘기는 길이 없음. 승인 문서에는 해시만 있음
 - bot-approval과 bot-guard에는 아직 결정과 실행 결과를 보내는 코드가 없음. 형식은 이 문서가 처음 정한 것임. 보내기 전까지 제안은 `pending`으로 남고 `IpBlock`과 `Mute`가 만들어지지 않음
 - 실행기가 실행 전에 거부한 일(만료, 커밋 불일치)은 받지 않음. 제안은 `approved`로 남아 대상의 상한에 듦

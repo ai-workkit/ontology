@@ -264,9 +264,11 @@ paths:
       summary: 승인할 제안의 내용
       description: |
         호출자는 approval만 받음. 기한은 1초. 거부되거나 끝난 제안은 404.
-        응답의 형식은 bot-approval docs/gate-api.md 「제안 API 응답 형식」을 따름.
+        응답의 형식은 bot-approval docs/gate-api.md 「제안 API 응답 형식」을 따름. viewer를 주면 evidence가 더해짐.
+        규칙은 docs/design/proposals.md 「승인자가 보는 근거」.
       parameters:
         - {name: id, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'}}
+        - {name: viewer, in: query, description: '근거를 볼 승인자. person:<id>. 이 사람이 볼 수 있는 값만 줌', schema: {type: string, pattern: '^person:'}}
         - {name: X-Ai-Workkit-Caller, in: header, required: true, schema: {const: approval}}
         - {name: X-Ai-Workkit-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
         - {name: X-Ai-Workkit-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
@@ -274,6 +276,9 @@ paths:
         '200':
           description: 찾음
           content: {application/json: {schema: {$ref: '#/components/schemas/Proposal'}}}
+        '400':
+          description: bad_request. viewer가 person:으로 시작하지 않거나 둘임
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
         '401':
           description: unauthorized. 서명이 없거나 틀림
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -556,6 +561,23 @@ components:
         on_behalf_of: {type: string, description: '봇에게 요청한 사람. person:<id>. 예약 실행이면 빈 글자'}
         expires_at: {type: integer, description: 유닉스 초}
         traceparent: {type: string}
+        evidence:
+          type: array
+          description: viewer를 줬을 때만 있음. evidence_refs와 같은 순서와 수
+          items: {$ref: '#/components/schemas/Evidence'}
+    Evidence:
+      type: object
+      required: [state, stale, changed, omitted]
+      properties:
+        state: {enum: [same, changed, deleted, unavailable], description: unavailable은 없거나 viewer가 볼 수 없음. type과 id도 없음}
+        type: {type: string}
+        id: {type: string}
+        observed_at: {type: string, format: date-time, description: 마지막으로 출처와 맞춘 때}
+        stale: {type: [boolean, 'null'], description: 재대조 주기의 두 배보다 오래됐는지. 재대조가 다시 읽지 않는 객체와 지워진 객체는 null}
+        changed: {type: array, items: {type: string}, description: 제안한 뒤 값이 달라진 속성}
+        omitted: {type: array, items: {type: string}, description: 값을 넣지 않은 속성. 가림 속성과 큰 값}
+        now: {type: object, description: 지금 값. 지워졌거나 볼 수 없으면 없음}
+        then: {type: object, description: 제안을 기록한 때의 값. 볼 수 없거나 찾지 못하면 없음}
     Decision:
       type: object
       additionalProperties: false

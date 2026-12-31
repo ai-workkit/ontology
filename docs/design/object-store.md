@@ -24,6 +24,7 @@
 | `migrations/0022_rule_reads.sql` | 검증 규칙이 읽는 속성 `Proposal.run`, `Proposal.target_ref`, `PullRequest.changed_paths`와 모든 표지를 통과하는 주체 `svc:proposals`. `authz.md` 「제안을 판정할 때」. 열 이름을 `target`으로 하면 `erase_action(target)`의 인자와 겹쳐 지우기가 실패함 |
 | `migrations/0024_proposal_api.sql` | 승인 게이트에 돌려줄 `Proposal.attachments`, `param_order`, `traceparent`. `proposals.md` |
 | `migrations/0026_execution_key.sql` | 승인 문서를 서명한 키의 이름 `Execution.key_id`. `proposals.md` |
+| `migrations/0028_history_since.sql` | 어느 시각 뒤에 끝난 이력만 읽는 `object_history()`. `proposals.md` 「승인자가 보는 근거」 |
 | `sql/grants.sql` | 지금 정의의 권한과 행 보안의 정책 전체. PR에서 권한의 차이를 읽는 자리 |
 | `store/objects.go`, `cmd/grants-gen` | 정의에서 `sql/grants.sql`을 만듦 |
 | `actionlog/`, `cmd/action-log` | 연쇄를 검사하는 패키지와 명령 |

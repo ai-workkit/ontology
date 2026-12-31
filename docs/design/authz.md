@@ -146,6 +146,7 @@ err = bots.As(ctx, token, authz.ScopeQuery, "open_issues", func(tx pgx.Tx, s aut
 | `passed_markings()` | `ontology_api` | 지금 트랜잭션의 주체가 통과하는 표지. 모르는 주체면 NULL |
 | `person_accounts(person)` | `ontology_api` | 도구 ID 셋. 주체가 `pii`를 통과하지 못하거나 그 사람이 보이지 않으면 0행 |
 | `object_history(kind, object)` | `ontology_api` | 지난 상태. `kind`는 `obj_`로 시작하는 표 이름. 지금 행이 없거나 보이지 않으면 0행이고, 가림 열은 `state`에서 빠짐. 객체 표가 아니면 `undefined_table` |
+| `object_history(kind, object, since)` | `ontology_api` | 위와 같고 `since` 뒤에 끝난 상태만. 이력이 많은 객체의 가까운 과거를 찾을 때 씀 |
 | `people_by_account(tracker, accounts)` | `ontology_api`, `ontology_sync_issue` | `slack`, `github`(소문자), `jira`의 계정과 이어진 `Person`의 ID. 두 사람의 계정이면 뺌 |
 | `people_by_slack(users)` | `ontology_api` | Slack 사용자 ID에 이어진 `person:<id>`. 모르는 ID, 두 사람에게 있는 ID, 지운 사람은 빠짐. 퇴사자는 가명 처리에서 ID가 지워짐 |
 | `issue_owner(issue)` | `ontology_api` | 이슈의 `tracker`, `key`, 저장소의 `full_name`, `observed_at`. 표지로 거르지 않음. `query.md` 「`GET /v1/issues/{id}`」 |
