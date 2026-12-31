@@ -28,6 +28,8 @@ import (
 	"ontology/api"
 	"ontology/authz"
 	"ontology/defs"
+	"ontology/proposals"
+	"ontology/rules"
 )
 
 // 두 풀을 합한 10은 bot-deploy의 PgBouncer가 ontology에 여는 연결 수(pool_size)와 같음.
@@ -72,17 +74,25 @@ type settings struct {
 	roles            authz.Config
 	keys             map[string][]reqauth.Key
 	set              defs.Set
+	actions          map[string]defs.Action
+	config           rules.Config
+	botKeys          []byte
+	gate             *proposals.Gate
 }
 
 func readSettings() (settings, error) {
 	var s settings
-	var roles, keys string
+	var roles, keys, config, botKeys, gate, gateKey string
 	for name, to := range map[string]*string{
 		"ONTOLOGY_API_LISTEN_ADDRESS": &s.listen,
 		"ONTOLOGY_API_DATABASE_URL":   &s.database, // 비면 PG* 환경 변수의 다른 역할로 접속할 수 있음
 		"ONTOLOGY_SLACK_WORKSPACE":    &s.workspace,
 		"ONTOLOGY_ROLES_FILE":         &roles,
 		"ONTOLOGY_CALLER_KEYS_FILE":   &keys,
+		"ONTOLOGY_ACTION_CONFIG_FILE": &config,
+		"ONTOLOGY_BOT_KEYS_FILE":      &botKeys,
+		"ONTOLOGY_APPROVAL_URL":       &gate,
+		"ONTOLOGY_APPROVAL_KEY_FILE":  &gateKey,
 	} {
 		if *to = os.Getenv(name); *to == "" {
 			return settings{}, fmt.Errorf("%s가 비어 있음", name)
@@ -98,8 +108,17 @@ func readSettings() (settings, error) {
 	if s.keys, err = readKeys(keys); err != nil {
 		return settings{}, fmt.Errorf("ONTOLOGY_CALLER_KEYS_FILE: %w", err)
 	}
-	if s.set, err = readDefinitions(cmp.Or(os.Getenv("ONTOLOGY_DEFINITIONS_DIR"), ".")); err != nil {
+	if s.set, s.actions, err = readDefinitions(cmp.Or(os.Getenv("ONTOLOGY_DEFINITIONS_DIR"), ".")); err != nil {
 		return settings{}, fmt.Errorf("ONTOLOGY_DEFINITIONS_DIR: %w", err)
+	}
+	if s.config, err = readConfig(config); err != nil {
+		return settings{}, fmt.Errorf("ONTOLOGY_ACTION_CONFIG_FILE: %w", err)
+	}
+	if s.botKeys, err = os.ReadFile(botKeys); err != nil {
+		return settings{}, fmt.Errorf("ONTOLOGY_BOT_KEYS_FILE: %w", err)
+	}
+	if s.gate, err = openGate(gate, gateKey); err != nil {
+		return settings{}, err
 	}
 	return s, nil
 }
@@ -143,16 +162,54 @@ func readKeys(path string) (map[string][]reqauth.Key, error) {
 	return keys, nil
 }
 
-func readDefinitions(dir string) (defs.Set, error) {
-	schema, err := os.ReadFile(filepath.Join(dir, "schema", "ontology.v1.json"))
-	if err != nil {
-		return defs.Set{}, err
+func readDefinitions(dir string) (defs.Set, map[string]defs.Action, error) {
+	validator := func(name string) (*defs.Validator, error) {
+		schema, err := os.ReadFile(filepath.Join(dir, "schema", name))
+		if err != nil {
+			return nil, err
+		}
+		return defs.NewValidator(schema)
 	}
-	validator, err := defs.NewValidator(schema)
+	objects, err := validator("ontology.v1.json")
 	if err != nil {
-		return defs.Set{}, err
+		return defs.Set{}, nil, err
 	}
-	return validator.LoadSet(os.DirFS(dir))
+	set, err := objects.LoadSet(os.DirFS(dir))
+	if err != nil {
+		return defs.Set{}, nil, err
+	}
+	actions, err := validator("action_type.v1.json")
+	if err != nil {
+		return defs.Set{}, nil, err
+	}
+	loaded, err := actions.LoadActions(os.DirFS(dir), set)
+	return set, loaded, err
+}
+
+func readConfig(path string) (rules.Config, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return rules.Config{}, err
+	}
+	defer func() { _ = f.Close() }()
+	return proposals.ReadConfig(f)
+}
+
+// openGate는 승인 게이트의 주소와 16진 64자 키 하나를 적은 파일을 읽음.
+func openGate(url, keyFile string) (*proposals.Gate, error) {
+	data, err := os.ReadFile(keyFile)
+	if err != nil {
+		return nil, fmt.Errorf("ONTOLOGY_APPROVAL_KEY_FILE: %w", err)
+	}
+	key, err := reqauth.ParseKey(strings.TrimSpace(string(data)))
+	if err != nil {
+		return nil, fmt.Errorf("ONTOLOGY_APPROVAL_KEY_FILE: %w", err)
+	}
+	gate, err := proposals.NewGate(url, key)
+	if err != nil {
+		return nil, fmt.Errorf("ONTOLOGY_APPROVAL_URL: %w", err)
+	}
+	return gate, nil
 }
 
 // pools는 연결 풀 둘. 10초짜리 질의가 몰려도 1초 안에 답할 승인 확인이 연결을 기다리지 않게 나눔.
@@ -186,9 +243,21 @@ func (p pools) close() {
 	p.checks.Close()
 }
 
-func routes(p pools, s settings, log *slog.Logger) http.Handler {
+func routes(p pools, s settings, log *slog.Logger) (http.Handler, error) {
 	mux := http.NewServeMux()
-	mux.Handle("POST /v1/query", api.Query(authz.NewDecider(p.queries, s.roles), s.set, s.keys, log))
+	queries := authz.NewDecider(p.queries, s.roles)
+	mux.Handle("POST /v1/query", api.Query(queries, s.set, s.keys, log))
+	// 요청자의 Slack 계정은 이 워크스페이스의 것만 받음
+	bots, err := authz.NewBots(queries, s.botKeys, []string{"slack:" + s.workspace})
+	if err != nil {
+		return nil, fmt.Errorf("ONTOLOGY_BOT_KEYS_FILE: %w", err)
+	}
+	submitter, err := proposals.NewSubmitter(bots, p.queries, s.set, s.actions, s.config, s.gate)
+	if err != nil {
+		return nil, fmt.Errorf("ONTOLOGY_ACTION_CONFIG_FILE: %w", err)
+	}
+	mux.Handle("POST /v1/proposals", api.SubmitProposal(submitter, log))
+	mux.Handle("GET /v1/proposals/{id}", api.Proposal(p.checks, s.keys, log))
 	checks := authz.NewDecider(p.checks, s.roles)
 	mux.Handle("POST /v1/authz/role-check", api.RoleCheck(checks, s.keys, log))
 	mux.Handle("POST /v1/authz/room-check", api.RoomCheck(authz.NewRoom(checks, s.workspace), s.keys, log))
@@ -207,7 +276,7 @@ func routes(p pools, s settings, log *slog.Logger) http.Handler {
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}
 	})
-	return mux
+	return mux, nil
 }
 
 func serve(ctx context.Context, log *slog.Logger) error {
@@ -220,12 +289,16 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 	defer p.close()
+	handler, err := routes(p, s, log)
+	if err != nil {
+		return err
+	}
 	listener, err := net.Listen("tcp", s.listen)
 	if err != nil {
 		return err
 	}
 	server := &http.Server{
-		Handler:           routes(p, s, log),
+		Handler:           handler,
 		ReadHeaderTimeout: readTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,

@@ -1,0 +1,128 @@
+package api
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/ai-workkit/bot-approval/reqauth"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"ontology/authz"
+	"ontology/proposals"
+)
+
+const (
+	maxProposal     = 1 << 20
+	submitTimeout   = 20 * time.Second
+	maxProposalBody = 4 << 10 // 본문은 없어도 서명이 본문을 덮어 읽음
+	proposalTimeout = time.Second
+	proposalReader  = "approval"
+)
+
+var proposalID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
+
+// Submitter는 제안을 받는 쪽. *proposals.Submitter가 구현함.
+type Submitter interface {
+	Submit(ctx context.Context, token, traceparent string, r proposals.Request) (proposals.Receipt, error)
+}
+
+// SubmitProposal은 POST /v1/proposals. 서명 대신 봇 토큰으로 부르는 봇을 확인함.
+func SubmitProposal(submitter Submitter, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || token == "" {
+			refuse(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxProposal))
+		if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+			refuse(w, http.StatusRequestEntityTooLarge, "too_large")
+			return
+		}
+		var ask proposals.Request
+		if err != nil || json.Unmarshal(body, &ask, json.RejectUnknownMembers(true)) != nil {
+			refuse(w, http.StatusBadRequest, "bad_request")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), submitTimeout)
+		defer cancel()
+		receipt, err := submitter.Submit(ctx, token, r.Header.Get("traceparent"), ask)
+		if err != nil {
+			refuseProposal(ctx, w, err, log)
+			return
+		}
+		if receipt.Status == "refused" {
+			reply(w, http.StatusUnprocessableEntity, struct {
+				Code       string `json:"code"`
+				ProposalID string `json:"proposal_id"`
+				Refusal    string `json:"refusal"`
+				Reason     string `json:"reason"`
+			}{"proposal_refused", receipt.ProposalID, receipt.Refusal, receipt.Reason})
+			return
+		}
+		reply(w, http.StatusOK, receipt)
+	})
+}
+
+// refuseProposal은 기록하지 않은 제안의 응답. 표는 docs/design/authz.md 「부르는 쪽이 지킬 것」.
+func refuseProposal(ctx context.Context, w http.ResponseWriter, err error, log *slog.Logger) {
+	is := func(targets ...error) bool {
+		for _, target := range targets {
+			if errors.Is(err, target) {
+				return true
+			}
+		}
+		return false
+	}
+	invalid := (*proposals.InvalidError)(nil)
+	switch {
+	case errors.As(err, &invalid):
+		reply(w, http.StatusBadRequest, struct {
+			Code   string `json:"code"`
+			Reason string `json:"reason"`
+		}{"bad_request", invalid.Reason})
+	case is(authz.ErrTokenUntrusted, authz.ErrTokenExpired, authz.ErrTokenAudience, authz.ErrTokenInvalid):
+		refuse(w, http.StatusUnauthorized, "unauthorized")
+	case is(authz.ErrBotScope, authz.ErrNoRequester, authz.ErrUnknownSubject, authz.ErrOtherBot, proposals.ErrNotProposer, proposals.ErrNotApproved):
+		log.WarnContext(ctx, "제안할 수 없는 봇이나 요청자", "error", err)
+		refuse(w, http.StatusForbidden, "not_proposer")
+	case is(proposals.ErrClosed):
+		refuse(w, http.StatusConflict, "proposal_closed")
+	default:
+		log.ErrorContext(ctx, "제안을 기록하거나 접수시키지 못함", "error", err)
+		refuse(w, http.StatusServiceUnavailable, "proposal_unavailable")
+	}
+}
+
+// Proposal은 GET /v1/proposals/{id}. 승인 게이트가 승인할 내용을 읽음.
+func Proposal(db *pgxpool.Pool, keys map[string][]reqauth.Key, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := signedBody(w, r, keys, proposalReader, maxProposalBody); !ok {
+			return
+		}
+		id := r.PathValue("id")
+		if !proposalID.MatchString(id) {
+			refuse(w, http.StatusNotFound, "unknown_proposal")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), proposalTimeout)
+		defer cancel()
+		p, err := proposals.Read(ctx, db, id)
+		switch {
+		case errors.Is(err, proposals.ErrNotFound):
+			refuse(w, http.StatusNotFound, "unknown_proposal")
+		case err != nil:
+			log.ErrorContext(ctx, "제안을 읽지 못함", "error", err)
+			refuse(w, http.StatusServiceUnavailable, "proposal_unavailable")
+		default:
+			reply(w, http.StatusOK, p)
+		}
+	})
+}

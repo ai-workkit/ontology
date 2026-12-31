@@ -167,6 +167,83 @@ paths:
         '503':
           description: issue_unavailable. 읽지 못함
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /v1/proposals:
+    post:
+      operationId: submitProposal
+      summary: 봇의 액션 제안
+      description: |
+        부르는 봇은 propose 범위의 wltoken.v1로 확인함. 제안을 기록한 뒤 승인 게이트에 접수시키고 승인 카드를 돌려줌.
+        검증 규칙이 거부한 제안도 기록함. 같은 실행이 같은 내용을 다시 보내면 제안은 하나이고 같은 답을 받음. 규칙은 docs/design/proposals.md에 있음.
+      parameters:
+        - {name: Authorization, in: header, required: true, schema: {type: string, pattern: '^Bearer .+$'}}
+        - {name: traceparent, in: header, required: true, description: W3C traceparent. trace ID가 토큰의 trace_id와 같아야 함, schema: {type: string, pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'}}
+      requestBody:
+        required: true
+        description: 1MiB까지
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProposedAction'}
+            example:
+              action: block_ip
+              params: {cidr: 203.0.113.0/24, ttl: 3600, gateway: edge, evidence: 'alert:1'}
+              reason: 5분 동안 로그인 실패 900번
+              evidence_refs: ['alert:1']
+      responses:
+        '200':
+          description: 기록하고 접수시킴. 이미 승인되거나 끝난 제안이면 status만 있고 카드가 없음
+          content: {application/json: {schema: {$ref: '#/components/schemas/ProposalReceipt'}}}
+        '400':
+          description: bad_request. JSON이 아님, 모르는 필드, 정의에 맞지 않는 파라미터나 첨부, 볼 수 없는 객체, 토큰과 다른 traceparent. 기록하지 않음
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '401':
+          description: unauthorized. 토큰이 없거나 틀리거나 만료됨
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '403':
+          description: not_proposer. 봇 정의나 액션의 proposers에 없음, 모르는 요청자, 승인되지 않은 approval_id
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '409':
+          description: proposal_closed. 승인 게이트에서 이미 승인, 거절, 만료로 끝남
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '413':
+          description: too_large. 본문이 1MiB를 넘음
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '422':
+          description: proposal_refused. 검증 규칙, 상한, 승인 게이트가 거부함. 거부한 제안으로 기록함
+          content: {application/json: {schema: {$ref: '#/components/schemas/RefusedProposal'}}}
+        '503':
+          description: proposal_unavailable. 기록하지 못했거나 접수시키지 못함. 같은 요청을 다시 보내면 이어서 함
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /v1/proposals/{id}:
+    get:
+      operationId: proposal
+      summary: 승인할 제안의 내용
+      description: |
+        호출자는 approval만 받음. 기한은 1초. 거부되거나 끝난 제안은 404.
+        응답의 형식은 bot-approval docs/gate-api.md 「제안 API 응답 형식」을 따름.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'}}
+        - {name: X-Ai-Workkit-Caller, in: header, required: true, schema: {const: approval}}
+        - {name: X-Ai-Workkit-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
+        - {name: X-Ai-Workkit-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
+      responses:
+        '200':
+          description: 찾음
+          content: {application/json: {schema: {$ref: '#/components/schemas/Proposal'}}}
+        '401':
+          description: unauthorized. 서명이 없거나 틀림
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '403':
+          description: wrong_caller. approval이 아님
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '404':
+          description: unknown_proposal. 없거나 지워졌거나 거부되거나 끝났거나 ID의 모양이 틀림
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '413':
+          description: too_large. 본문이 4KiB를 넘음
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '503':
+          description: proposal_unavailable. 읽지 못함
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
 components:
   schemas:
     RoleCheck:
@@ -282,11 +359,77 @@ components:
         key: {type: string}
         repo: {type: string, description: 이슈가 있는 저장소의 full_name. 없으면 빈 글자}
         stale: {type: boolean}
+    ProposedAction:
+      type: object
+      additionalProperties: false
+      required: [action, params, reason]
+      properties:
+        action: {type: string, description: actions/의 id}
+        params: {type: object, description: 정의의 parameters. 값이 없는 선택 파라미터는 키를 넣지 않음}
+        reason: {type: string, minLength: 1, description: 4096바이트까지}
+        evidence_refs:
+          type: [array, 'null']
+          maxItems: 100
+          description: 근거인 객체 ID. 제안자가 볼 수 있어야 함
+          items: {type: string}
+        attachments:
+          type: [array, 'null']
+          maxItems: 8
+          description: attachment 파라미터가 가리키는 내용. 저장하지 않고 검사와 해시에만 씀
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, content]
+            properties:
+              name: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'}
+              content: {type: string, contentEncoding: base64}
+    ProposalReceipt:
+      type: object
+      required: [proposal_id, status, expires_at]
+      properties:
+        proposal_id: {type: string}
+        status: {enum: [pending, approved, rejected, expired, executed, failed]}
+        expires_at: {type: integer, description: 유닉스 초}
+        card_sha256: {type: string}
+        message: {type: object, description: 승인 카드의 Slack 메시지. 고치지 않고 게시함}
+    RefusedProposal:
+      type: object
+      required: [code, proposal_id, refusal, reason]
+      properties:
+        code: {const: proposal_refused}
+        proposal_id: {type: string}
+        refusal: {type: string, examples: ['validation:no_active_overlap', 'limit:per_day', 'gate:card_too_large', bound_sha_unknown]}
+        reason: {type: string}
+    Proposal:
+      type: object
+      required: [proposal_id, action_type, action_type_version, target, params, attachments, reason, bound_sha, requested_by, on_behalf_of, expires_at, traceparent]
+      properties:
+        proposal_id: {type: string}
+        action_type: {type: string}
+        action_type_version: {type: string}
+        target: {type: string}
+        params: {type: object, description: 키의 순서는 정의의 parameters와 같음}
+        attachments:
+          type: array
+          items:
+            type: object
+            required: [name, sha256, size]
+            properties:
+              name: {type: string}
+              sha256: {type: string}
+              size: {type: integer}
+        reason: {type: string}
+        bound_sha: {type: string, description: 묶지 않으면 빈 글자}
+        requested_by: {type: string}
+        on_behalf_of: {type: string, description: '봇에게 요청한 사람. person:<id>. 예약 실행이면 빈 글자'}
+        expires_at: {type: integer, description: 유닉스 초}
+        traceparent: {type: string}
     Error:
       type: object
       required: [code]
       properties:
         code:
           enum: [bad_request, unauthorized, wrong_caller, too_large, role_unavailable, room_unavailable, unknown_subject, too_many_steps, too_many_objects,
-            query_unavailable, query_timeout, unknown_issue, issue_unavailable]
-        reason: {type: string, description: 질의의 bad_request에만 붙을 수 있음. 부르는 쪽이 고칠 것}
+            query_unavailable, query_timeout, unknown_issue, issue_unavailable, not_proposer, proposal_closed, proposal_refused, proposal_unavailable,
+            unknown_proposal]
+        reason: {type: string, description: 질의와 제안의 bad_request에만 붙을 수 있음. 부르는 쪽이 고칠 것}

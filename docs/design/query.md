@@ -212,7 +212,11 @@ bot-approval이 `close_issue`를 누를 때 소유 팀을 찾으려고 읽음. �
 | `ONTOLOGY_ROLES_FILE` | `authz_roles.v1` 파일. 필수 |
 | `ONTOLOGY_CALLER_KEYS_FILE` | 호출자마다 키 하나나 둘. 필수. bot-approval의 `APPROVAL_CALLER_KEYS_FILE`과 같은 모양 |
 | `ONTOLOGY_SLACK_WORKSPACE` | `Person.slack_user_id`가 속한 Slack 워크스페이스의 ID(`T`나 `E`로 시작). 필수. 방 게시 확인이 다른 워크스페이스의 구성원을 가려냄 |
-| `ONTOLOGY_DEFINITIONS_DIR` | `types/`, `links/`, `schema/`가 있는 폴더. 비면 지금 폴더 |
+| `ONTOLOGY_BOT_KEYS_FILE` | 봇 토큰을 서명한 키의 공개 키 PEM. 키를 바꾸는 동안에는 둘을 이어 붙임. 필수 |
+| `ONTOLOGY_ACTION_CONFIG_FILE` | `action_config.v1` 파일. 필수. `proposals.md` 「액션 설정」 |
+| `ONTOLOGY_APPROVAL_URL` | 승인 게이트의 주소. 필수. `https`이고 루프백만 `http` |
+| `ONTOLOGY_APPROVAL_KEY_FILE` | 승인 게이트를 호출자 `ontology`로 부를 키 하나(16진 64자). 필수 |
+| `ONTOLOGY_DEFINITIONS_DIR` | `types/`, `links/`, `actions/`, `schema/`가 있는 폴더. 비면 지금 폴더 |
 
 ```json
 {"approval": ["<16진 64자>"], "bot-runtime": ["<16진 64자>"], "ontology-ui": ["<16진 64자>"]}
@@ -220,10 +224,11 @@ bot-approval이 `close_issue`를 누를 때 소유 팀을 찾으려고 읽음. �
 
 - 키 파일의 모르는 호출자, 겹친 이름, 빈 목록, 셋 이상의 키, 16진 64자가 아닌 키는 시작 오류. 오류에 키의 글자를 넣지 않음. 빠진 호출자는 허용하고 그 호출자의 요청은 401
 - `approval`은 역할 확인과 이슈 조회를 함께 부르는 bot-approval의 이름. 서비스 이름 `bot-approval`을 적으면 모르는 호출자라 시작하지 않음
-- 연결 풀은 둘. 질의가 6개까지, 역할 확인, 방 게시 확인, 이슈 조회, `readyz`가 4개까지 씀. 10초짜리 질의가 몰려도 1초 안에 답해야 하는 승인 확인이 연결을 기다리지 않음. 합한 10개는 bot-deploy의 PgBouncer가 `ontology`에 여는 수(`pool_size`)와 같음
+- 연결 풀은 둘. 질의와 제안의 접수가 6개까지, 역할 확인, 방 게시 확인, 이슈와 제안의 조회, `readyz`가 4개까지 씀. 10초짜리 질의가 몰려도 1초 안에 답해야 하는 승인 확인이 연결을 기다리지 않음. 합한 10개는 bot-deploy의 PgBouncer가 `ontology`에 여는 수(`pool_size`)와 같음
 - 정의는 `defs`로 읽음. 검사에 걸리면 시작하지 않음
-- 경로: `POST /v1/authz/role-check`, `POST /v1/authz/room-check`, `POST /v1/query`, `GET /v1/issues/{id}`, `GET /healthz`, `GET /readyz`. 다른 경로와 메서드는 `http.ServeMux`의 404와 405
+- 경로: `POST /v1/authz/role-check`, `POST /v1/authz/room-check`, `POST /v1/query`, `GET /v1/issues/{id}`, `POST /v1/proposals`, `GET /v1/proposals/{id}`, `GET /healthz`, `GET /readyz`. 다른 경로와 메서드는 `http.ServeMux`의 404와 405
 - `healthz`는 늘 200. `readyz`는 2초 안에 `SELECT row_security_active('public.obj_person')`이 참이면 200, 아니면 503. 둘 다 서명이 없고 본문이 비어 있음
+- 봇 요청자의 Slack 계정은 `ONTOLOGY_SLACK_WORKSPACE`의 것만 받음
 - 서버의 기한: 머리글 10초, 요청 읽기 10초, 응답까지 30초. `SIGTERM`을 받으면 새 연결을 받지 않고 20초까지 하던 요청을 끝냄
 - TLS는 앞의 프록시가 맡음. 이 프로그램은 HTTP로 받음
 - 종료 코드: 0 정상 종료, 1 설정이나 실행의 오류, 2 인자가 있음

@@ -108,6 +108,7 @@ audit:
 | `validation.rule` | 등록된 규칙 함수 이름과 인자. 자유 식을 받지 않는다. 규칙 함수는 온톨로지 서비스와 실행기에 같은 테스트 벡터로 구현 |
 | `submission.role_scope` | `target_owner`면 대상 객체에서 `repo_owned_by`·`path_owned_by`·`deploy_of`를 따라 소유 팀을 찾고(Issue는 domain-ontology.md 「Issue의 소유 팀」, 새 PR은 「새 PR의 소유 팀」) 그 팀 안에서 역할을 가진 사람만 셈 |
 | `submission.bind_sha` | `repo_head`는 대상 저장소 기본 브랜치나 PR head(`open_pr`은 `base` 브랜치의 head), `config_head`는 설정 저장소 head. 승인 문서의 `bound_sha`로 들어가고 실행기가 실행 직전 다시 비교 |
+| `limits` | `per_target_open_proposals`는 같은 대상에 끝나지 않은 제안의 수, `per_day`는 24시간에 받은 제안의 수. 봇과 사람을 합쳐 셈. 세는 법은 `proposals.md` |
 | `effect.readback` | `required`만 허용. readback 실패는 실행 실패로 기록하고 재실행하지 않는다(bot-approval의 1회 실행 규칙) |
 | `revert.action` | 같은 저장소에 정의된 다른 액션 유형이어야 함. 되돌리기도 제안·승인·실행을 거친다 |
 | `version` | 정의를 바꾸면 버전이 바뀐다. 이미 나간 제안은 제안 당시 버전으로 승인·실행하고, 실행기는 허용 목록에 그 버전이 있을 때만 실행 |
