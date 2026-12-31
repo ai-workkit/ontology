@@ -29,6 +29,7 @@ jobs:
       - run: go test ./...
       - run: TZ=America/Los_Angeles go test ./...
       - run: go run . lint actions
+      - run: tools/alerts.sh
 
   migrate:
     runs-on: ubuntu-latest

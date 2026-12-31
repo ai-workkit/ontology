@@ -28,6 +28,7 @@ const (
 	prefix = Name + "-"
 
 	driftMetric = "ontology_reconcile_drift_total"
+	runsMetric  = "ontology_reconcile_runs_total"
 
 	finishIn  = 12 * time.Hour // 한 번의 시도. 속도 제한이 풀리기를 기다리는 시간을 포함
 	attempts  = 5              // 1, 2, 4, 8분 뒤에 재시도하고 그 뒤는 다음 주기에 맡김
@@ -50,6 +51,7 @@ func reconcile(ctx workflow.Context, id string) (Report, error) {
 type activities struct {
 	jobs  map[string]Job
 	drift metric.Int64Counter
+	runs  metric.Int64Counter
 	log   *slog.Logger
 }
 
@@ -77,12 +79,19 @@ func (a *activities) Reconcile(ctx context.Context, id string) (Report, error) {
 	log := a.log.With("source", job.Source, "type", job.Type, "listed", report.Listed, "drift", report.Drift,
 		"invalid", report.Invalid, "failed", report.Failed, "left", report.Left)
 	if err != nil {
+		a.runs.Add(ctx, 1, labels(job), failed)
 		log.Error("재대조를 끝내지 못함", "error", err)
 		return report, err
 	}
+	a.runs.Add(ctx, 1, labels(job), succeeded)
 	log.Info("재대조")
 	return report, nil
 }
+
+var (
+	succeeded = metric.WithAttributes(attribute.String("result", "ok"))
+	failed    = metric.WithAttributes(attribute.String("result", "failed"))
+)
 
 func labels(job Job) metric.MeasurementOption {
 	return metric.WithAttributes(attribute.String("source", job.Source), attribute.String("type", job.Type))
@@ -107,16 +116,21 @@ func Run(ctx context.Context, c client.Client, namespace string, meters metric.M
 	if err != nil {
 		return err
 	}
+	runs, err := meters.Meter("ontology/collect/reconcile").Int64Counter(runsMetric, metric.WithDescription("끝난 재대조의 수"))
+	if err != nil {
+		return err
+	}
 	stopped := make(chan error, 1)
 	w := worker.New(c, Name, worker.Options{WorkerStopTimeout: 10 * time.Second, OnFatalError: func(err error) { stopped <- err }})
 	w.RegisterWorkflowWithOptions(reconcile, workflow.RegisterOptions{Name: Name})
-	w.RegisterActivity(&activities{byID, drift, log})
+	w.RegisterActivity(&activities{byID, drift, runs, log})
 	if err := w.Start(); err != nil {
 		return err
 	}
 	defer w.Stop()
 	for _, id := range slices.Sorted(maps.Keys(byID)) {
 		drift.Add(ctx, 0, labels(byID[id])) // 시계열이 0에서 시작해야 첫 drift가 증가로 잡힘
+		runs.Add(ctx, 0, labels(byID[id]), succeeded)
 		if err := ensureSchedule(ctx, c, namespace, byID[id]); err != nil {
 			if ctx.Err() != nil {
 				return nil

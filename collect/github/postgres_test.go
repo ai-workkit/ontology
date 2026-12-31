@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/metric/noop"
 	temporal "go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/testsuite"
 
@@ -166,7 +167,7 @@ func testFreshness(t *testing.T, admin, sync *pgxpool.Pool) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
-		done <- core.Run(ctx, server.Client(), core.NewInbox(inboxAdmin), core.NewStore(sync), []core.Source{s})
+		done <- core.Run(ctx, server.Client(), core.NewInbox(inboxAdmin), core.NewStore(sync), []core.Source{s}, noop.NewMeterProvider())
 	}()
 	defer func() {
 		cancel()

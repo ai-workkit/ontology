@@ -21,6 +21,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/testsuite"
 
@@ -63,6 +66,38 @@ func TestPostgres(t *testing.T) {
 	t.Run("늦게_커밋된_이벤트", func(t *testing.T) { testLateCommit(t, admin, inbox) })
 	t.Run("커서", func(t *testing.T) { testCursor(t, admin, inbox) })
 	t.Run("워크플로", func(t *testing.T) { testRun(t, admin, inbox, store) })
+}
+
+// measured는 지금까지의 지표를 "이름 속성"마다의 수로 줄인 것. 분포는 센 수만 봄.
+func measured(t *testing.T, reader sdkmetric.Reader) map[string]int64 {
+	t.Helper()
+	var data metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &data); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	of := func(set attribute.Set, name string) string {
+		v, _ := set.Value(attribute.Key(name))
+		return v.AsString()
+	}
+	for _, scope := range data.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			switch d := m.Data.(type) {
+			case metricdata.Histogram[float64]:
+				for _, p := range d.DataPoints {
+					got["lag "+of(p.Attributes, "source")+" "+of(p.Attributes, "type")+" "+of(p.Attributes, "result")] = int64(p.Count)
+					got["lag total"] += int64(p.Count)
+				}
+			case metricdata.Sum[int64]:
+				for _, p := range d.DataPoints {
+					got["reads "+of(p.Attributes, "source")] = p.Value
+				}
+			case metricdata.Gauge[int64]:
+				got["backlog"] = d.DataPoints[0].Value
+			}
+		}
+	}
+	return got
 }
 
 // connect는 그 역할로 접속한 풀. user가 비면 PG* 환경 변수의 superuser임.
@@ -724,7 +759,11 @@ func testRead(t *testing.T, admin *pgxpool.Pool, inbox *Inbox) {
 	if _, err := inbox.Read(t.Context(), 0, 1, func(e Event) bool { got = e; return true }); err != nil {
 		t.Fatal(err)
 	}
-	if want := (Event{a, "github", "acme", "push", json.RawMessage(`{"n": 1}`)}); !reflect.DeepEqual(got, want) {
+	if since := time.Since(got.Received); since < 0 || since > time.Minute {
+		t.Errorf("받은 시각 %v", got.Received)
+	}
+	got.Received = time.Time{}
+	if want := (Event{ID: a, Source: "github", Tenant: "acme", Type: "push", Body: json.RawMessage(`{"n": 1}`)}); !reflect.DeepEqual(got, want) {
 		t.Errorf("이벤트 %+v, 기대값 %+v", got, want)
 	}
 }
@@ -864,10 +903,12 @@ func testRun(t *testing.T, admin *pgxpool.Pool, inbox *Inbox, store *Store) {
 	down := func() (Snapshot, error) { return Snapshot{}, errors.New("503") }
 	github.set("repo:down", down)
 
+	reader := sdkmetric.NewManualReader()
+	meters := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	run := func() (stop func()) {
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
-		go func() { done <- Run(ctx, server.Client(), inbox, store, []Source{github, jira}) }()
+		go func() { done <- Run(ctx, server.Client(), inbox, store, []Source{github, jira}, meters) }()
 		return func() {
 			t.Helper()
 			cancel()
@@ -904,6 +945,14 @@ func testRun(t *testing.T, admin *pgxpool.Pool, inbox *Inbox, store *Store) {
 		return at
 	}
 	eventually(t, "막힌 이벤트 바로 앞까지 커서 옮기기", func() bool { return cursor() == stuck-1 })
+	// 두 번 쓴 repo:run, 한 번 거절된 뒤 쓰고 지운 repo:limited. 거부된 값은 세지 않음
+	got := measured(t, reader)
+	if got["lag github Repo ok"] != 4 || got["lag github Repo retry"] < 2 || got["lag total"] != got["lag github Repo ok"]+got["lag github Repo retry"] {
+		t.Errorf("반영 지연 %v", got)
+	}
+	if got["reads github"] < 1 || got["reads issue"] < 1 || got["backlog"] != 2 {
+		t.Errorf("읽은 횟수와 밀린 수 %v. 막힌 이벤트와 그 뒤의 이벤트 하나가 밀림", got)
+	}
 	stop()
 
 	// 멈춘 동안 온 이벤트와 막혔던 객체를 다시 띄운 프로세스가 처리함

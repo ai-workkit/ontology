@@ -506,25 +506,37 @@ func result(t *testing.T, c client.Client, id string, n int) (report Report) {
 // drifts는 유형마다의 ontology_reconcile_drift_total.
 func drifts(t *testing.T, reader sdkmetric.Reader) map[string]int64 {
 	t.Helper()
+	got, _ := counters(t, reader)
+	return got
+}
+
+// counters는 유형마다의 고친 수와, 유형과 결과마다의 끝난 재대조 수.
+func counters(t *testing.T, reader sdkmetric.Reader) (drift, runs map[string]int64) {
+	t.Helper()
 	var data metricdata.ResourceMetrics
 	if err := reader.Collect(t.Context(), &data); err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]int64{}
+	drift, runs = map[string]int64{}, map[string]int64{}
 	for _, scope := range data.ScopeMetrics {
 		for _, m := range scope.Metrics {
 			sum, ok := m.Data.(metricdata.Sum[int64])
-			if m.Name != "ontology_reconcile_drift_total" || !ok || !sum.IsMonotonic {
+			if m.Name != "ontology_reconcile_drift_total" && m.Name != "ontology_reconcile_runs_total" || !ok || !sum.IsMonotonic {
 				t.Fatalf("모르는 지표 %+v", m)
 			}
 			for _, point := range sum.DataPoints {
 				source, _ := point.Attributes.Value("source")
 				typ, _ := point.Attributes.Value("type")
-				got[source.AsString()+" "+typ.AsString()] = point.Value
+				if m.Name == "ontology_reconcile_drift_total" {
+					drift[source.AsString()+" "+typ.AsString()] = point.Value
+					continue
+				}
+				result, _ := point.Attributes.Value("result")
+				runs[source.AsString()+" "+typ.AsString()+" "+result.AsString()] = point.Value
 			}
 		}
 	}
-	return got
+	return drift, runs
 }
 
 // 이벤트가 하나도 오지 않은 변경을 예약된 재대조가 고치고 그 수가 지표로 나옴. 실제 GitHub 수집기와 Temporal 서버를 씀.
@@ -585,13 +597,16 @@ func testSchedule(t *testing.T, _ *world) {
 	stop := start(t, c, meters, []Job{job})
 	<-ran
 	for range 100 {
-		if drifts(t, reader)["gateway:edge-1 IpBlock"] == 2 {
+		if _, runs := counters(t, reader); runs["gateway:edge-1 IpBlock failed"] == 1 {
 			break
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	if got := drifts(t, reader); got["gateway:edge-1 IpBlock"] != 2 {
 		t.Errorf("지표 %v", got)
+	}
+	if _, runs := counters(t, reader); runs["gateway:edge-1 IpBlock failed"] != 1 || runs["gateway:edge-1 IpBlock ok"] != 0 {
+		t.Errorf("실패한 재대조의 지표 %v", runs)
 	}
 	stop()
 

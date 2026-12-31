@@ -82,6 +82,7 @@ go run ./cmd/collector reconcile   # 예약을 만들고 계속 실행
 | 이름 | 종류 | 속성 |
 |---|---|---|
 | `ontology_reconcile_drift_total` | 카운터 | `source`, `type` |
+| `ontology_reconcile_runs_total` | 카운터 | `source`, `type`, `result`(`ok`, `failed`). 재시도도 하나로 셈 |
 
 - 지운 객체와, 실패한 실행이 실패하기 전에 고친 객체도 셈
 - 예약을 만들 때 0을 먼저 보냄. 첫 drift가 증가로 잡힘
@@ -94,7 +95,7 @@ go run ./cmd/collector reconcile   # 예약을 만들고 계속 실행
 | `Person`에 계정이 생김, 공개 범위가 바뀜 | 이벤트가 오지 않는 변경 |
 | `ontology resync`를 실행함 | 잘못 쓴 값을 고침(`resync.md`) |
 
-- 재대조가 돌지 않아도 drift는 0임. 도는지는 `재대조` 로그나 Temporal의 예약에서 봄
+- 재대조가 돌지 않아도 drift는 0임. 도는지는 `ontology_reconcile_runs_total`로 봄. drift 급증과 멈춘 재대조의 경보는 `alerts.md`에 있음
 - 한 번 실행하는 `reconcile-issue`와 `reconcile-ops`는 지표를 보내지 않고 로그만 남김
 
 ## 설정
@@ -137,5 +138,4 @@ go run ./cmd/collector reconcile   # 예약을 만들고 계속 실행
 | 항목 | 맡는 곳 |
 |---|---|
 | Collector가 지표를 받는 파이프라인과 이 프로세스의 배포. 지금 Collector는 trace만 받음 | bot-deploy |
-| drift 급증 경보, 재대조가 멈춘 것을 알리는 경보 | #37 |
 | 빠진 `BotRun`을 Langfuse에서 찾는 재대조 | 없음. 이 문서의 표에 줄을 더하면 됨 |

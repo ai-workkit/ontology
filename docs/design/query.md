@@ -233,6 +233,7 @@ bot-approval이 `close_issue`를 누를 때 소유 팀을 찾으려고 읽음. �
 | `ONTOLOGY_ACTION_CONFIG_FILE` | `action_config.v1` 파일. 필수. `proposals.md` 「액션 설정」 |
 | `ONTOLOGY_APPROVAL_URL` | 승인 게이트의 주소. 필수. `https`이고 루프백만 `http` |
 | `ONTOLOGY_APPROVAL_KEY_FILE` | 승인 게이트를 호출자 `ontology`로 부를 키 하나(16진 64자). 필수 |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | 지표를 보낼 OTLP/HTTP 주소. 비면 보내지 않음. `alerts.md` |
 | `ONTOLOGY_DEFINITIONS_DIR` | `types/`, `links/`, `actions/`, `queries/`, `schema/`가 있는 폴더. 비면 지금 폴더 |
 
 ```json

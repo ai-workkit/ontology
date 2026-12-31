@@ -90,7 +90,7 @@ func issue(id string) Ref { return Ref{"Issue", "issue:" + id} }
 
 func TestWorkflow_AdvancesToSlowestSource(t *testing.T) {
 	advanced, next := simulate(t, opened{5, []string{"github", "issue"}}, nil, map[string]script{
-		"collect-github": {pages: map[int64]progress{5: {After: 12, Pending: []pendingRef{{8, issue("1")}}}}},
+		"collect-github": {pages: map[int64]progress{5: {After: 12, Pending: []pendingRef{{Event: 8, Ref: issue("1")}}}}},
 		"collect-issue":  {pages: map[int64]progress{5: {After: 20}}},
 	})
 	if len(advanced) == 0 || !slices.IsSorted(advanced) || advanced[len(advanced)-1] != 12 {
@@ -106,8 +106,8 @@ func TestWorkflow_StuckObjectHoldsOnlyCursor(t *testing.T) {
 	advanced, next := simulate(t, opened{0, []string{"issue"}}, nil, map[string]script{
 		"collect-issue": {
 			pages: map[int64]progress{
-				0: {After: 5, Pending: []pendingRef{{3, issue("ok")}, {4, issue("stuck")}}},
-				5: {After: 9, Pending: []pendingRef{{8, issue("later")}}},
+				0: {After: 5, Pending: []pendingRef{{Event: 3, Ref: issue("ok")}, {Event: 4, Ref: issue("stuck")}}},
+				5: {After: 9, Pending: []pendingRef{{Event: 8, Ref: issue("later")}}},
 			},
 			sync: func(ref Ref) error {
 				mu.Lock()
@@ -128,14 +128,14 @@ func TestWorkflow_StuckObjectHoldsOnlyCursor(t *testing.T) {
 			t.Errorf("쓰지 못한 이벤트 4를 커서 %d가 지나감", last)
 		}
 	}
-	wantState(t, next, map[string]*progress{"issue": {After: 9, Pending: []pendingRef{{4, issue("stuck")}}}})
+	wantState(t, next, map[string]*progress{"issue": {After: 9, Pending: []pendingRef{{Event: 4, Ref: issue("stuck")}}}})
 }
 
 // 출처가 멈추면 이벤트는 inbox에 남고, 서버의 활동 수 상한을 넘기지 않음.
 func TestWorkflow_StopsReadingDuringOutage(t *testing.T) {
 	first := progress{After: 5}
 	for i := range maxPending + 50 {
-		first.Pending = append(first.Pending, pendingRef{4, issue(strconv.Itoa(i))})
+		first.Pending = append(first.Pending, pendingRef{Event: 4, Ref: issue(strconv.Itoa(i))})
 	}
 	var mu sync.Mutex
 	tried := map[Ref]bool{}
@@ -163,7 +163,7 @@ func TestWorkflow_SkipsInvalidObject(t *testing.T) {
 	calls := 0
 	advanced, next := simulate(t, opened{0, []string{"issue"}}, nil, map[string]script{
 		"collect-issue": {
-			pages: map[int64]progress{0: {After: 5, Pending: []pendingRef{{4, issue("1")}}}},
+			pages: map[int64]progress{0: {After: 5, Pending: []pendingRef{{Event: 4, Ref: issue("1")}}}},
 			sync: func(Ref) error {
 				calls++
 				return temporal.NewNonRetryableApplicationError("값 오류", "invalid", nil)
@@ -185,7 +185,7 @@ func TestWorkflow_ResumesState(t *testing.T) {
 	var synced []Ref
 	state := map[string]*progress{
 		"github": {After: 30},
-		"issue":  {After: 25, Pending: []pendingRef{{11, issue("1")}}},
+		"issue":  {After: 25, Pending: []pendingRef{{Event: 11, Ref: issue("1")}}},
 	}
 	advanced, next := simulate(t, opened{10, []string{"github", "alert"}}, state, map[string]script{
 		"collect-alert": {pages: map[int64]progress{10: {After: 40}}},

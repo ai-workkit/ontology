@@ -1,0 +1,130 @@
+# 온톨로지 서비스 경보. 임계값의 근거와 지표의 뜻은 docs/design/alerts.md
+# severity: page는 호출, ticket은 티켓
+# 분포의 le는 Prometheus가 지표를 받는 길에 따라 900이나 900.0임
+groups:
+  - name: ontology-api
+    rules:
+      # 실패는 5xx와 10초 초과. api는 query와 proposals
+      - record: ontology:api:bad_ratio:rate5m
+        expr: |
+          sum by (api) (rate(ontology_api_requests_total{result="failed"}[5m]))
+          / sum by (api) (rate(ontology_api_requests_total[5m]))
+      - record: ontology:api:bad_ratio:rate30m
+        expr: |
+          sum by (api) (rate(ontology_api_requests_total{result="failed"}[30m]))
+          / sum by (api) (rate(ontology_api_requests_total[30m]))
+      - record: ontology:api:bad_ratio:rate1h
+        expr: |
+          sum by (api) (rate(ontology_api_requests_total{result="failed"}[1h]))
+          / sum by (api) (rate(ontology_api_requests_total[1h]))
+      - record: ontology:api:bad_ratio:rate6h
+        expr: |
+          sum by (api) (rate(ontology_api_requests_total{result="failed"}[6h]))
+          / sum by (api) (rate(ontology_api_requests_total[6h]))
+      # 목표 99.9%의 오류 예산(0.1%)을 14.4배와 6배로 씀. 요청이 적을 때 한두 건으로 울리지 않도록 실패가 5건을 넘을 때만 봄
+      - alert: OntologyApiErrorBudgetBurn
+        expr: |
+          (
+            ontology:api:bad_ratio:rate1h > 14.4 * 0.001
+            and ontology:api:bad_ratio:rate5m > 14.4 * 0.001
+            and sum by (api) (increase(ontology_api_requests_total{result="failed"}[1h])) > 5
+          ) or (
+            ontology:api:bad_ratio:rate6h > 6 * 0.001
+            and ontology:api:bad_ratio:rate30m > 6 * 0.001
+            and sum by (api) (increase(ontology_api_requests_total{result="failed"}[6h])) > 5
+          )
+        labels: {severity: page}
+        annotations:
+          summary: "온톨로지 {{ if eq $labels.api \"proposals\" }}제안{{ else }}질의{{ end }} API: 요청의 {{ $value | humanizePercentage }}가 실패. 이대로면 한 달 오류 예산을 며칠 안에 다 씀"
+
+  - name: ontology-actions
+    rules:
+      # 새로 뜬 프로세스가 첫 지표를 보내기 전에 센 실패는 increase에 잡히지 않아 값도 봄
+      - alert: OntologyReadbackFailed
+        expr: |
+          sum by (action) (
+            increase(ontology_execution_readback_failed_total{action=~"block_ip|promote_deploy"}[1h]) > 0
+            or (
+              ontology_execution_readback_failed_total{action=~"block_ip|promote_deploy"} > 0
+              unless ontology_execution_readback_failed_total{action=~"block_ip|promote_deploy"} offset 1h
+            )
+          )
+        labels: {severity: page}
+        annotations:
+          summary: "액션 {{ $labels.action }}: 실행한 뒤 다시 읽은 대상이 승인한 내용과 다름. 적용되지 않았거나 다른 값이 적용된 상태"
+
+  - name: ontology-collect
+    rules:
+      # 실패한 시도도 세므로 계속 실패하는 객체가 하나만 있어도 울림. 뺄셈의 오차 때문에 0이 아니라 0.5와 견줌
+      - alert: OntologyOpsSyncLate
+        expr: |
+          sum by (source, type) (increase(ontology_sync_lag_seconds_count{type=~"Alert|Deploy|Incident"}[10m]))
+          - sum by (source, type) (increase(ontology_sync_lag_seconds_bucket{type=~"Alert|Deploy|Incident", le=~"900([.]0)?"}[10m]))
+          > 0.5
+        labels: {severity: page}
+        annotations:
+          summary: "수집기 {{ $labels.source }}: 받은 지 15분이 넘은 {{ $labels.type }} 이벤트를 이제 썼거나 아직 쓰지 못함"
+      # 읽기도 쓰기도 없는 운영 수집기, 또는 지표를 하나도 내지 않는 수집기 프로세스
+      - alert: OntologyCollectorStopped
+        expr: |
+          (
+            sum by (source) (increase(ontology_inbox_reads_total{source=~"alert|deploy|incident"}[15m]))
+            + (
+              sum by (source) (increase(ontology_sync_lag_seconds_count{source=~"alert|deploy|incident"}[15m]))
+              or 0 * sum by (source) (increase(ontology_inbox_reads_total{source=~"alert|deploy|incident"}[15m]))
+            )
+          ) == 0
+          or absent(ontology_inbox_backlog)
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "수집기{{ with $labels.source }} {{ . }}{{ end }}: {{ if $labels.source }}15분 넘게 이벤트를 읽지도 쓰지도 않음{{ else }}프로세스가 지표를 내지 않음. 모든 이벤트의 반영이 멈춘 상태{{ end }}"
+      # 목표의 3배. Thread는 목표 1분, 나머지는 2분. 이벤트의 5%보다 많이 넘으면 p95가 넘은 것
+      - alert: OntologySyncLate
+        expr: |
+          1 - sum by (source, type) (rate(ontology_sync_lag_seconds_bucket{type="Thread", le=~"180([.]0)?"}[10m]))
+            / sum by (source, type) (rate(ontology_sync_lag_seconds_count{type="Thread"}[10m])) > 0.05
+          or
+          1 - sum by (source, type) (rate(ontology_sync_lag_seconds_bucket{type!~"Alert|Deploy|Incident|Thread", le=~"360([.]0)?"}[10m]))
+            / sum by (source, type) (rate(ontology_sync_lag_seconds_count{type!~"Alert|Deploy|Incident|Thread"}[10m])) > 0.05
+        for: 30m
+        labels: {severity: ticket}
+        annotations:
+          summary: "수집기 {{ $labels.source }}: {{ $labels.type }} 이벤트의 {{ $value | humanizePercentage }}가 신선도 목표의 3배를 30분 넘게 넘김"
+      - alert: OntologyAccessListStale
+        expr: max(ontology_access_stale_repos) > 0
+        labels: {severity: ticket}
+        annotations:
+          summary: "저장소 {{ $value }}개의 접근 목록을 1시간 넘게 맞추지 못함. 거둔 권한이 아직 남아 있을 수 있음"
+
+  - name: ontology-reconcile
+    rules:
+      - record: ontology:reconcile_drift:increase1d
+        expr: sum by (source, type) (increase(ontology_reconcile_drift_total[1d]))
+      # 앞의 7일이 모두 있을 때만 견줌. 중앙값이 0인 유형이 한두 개로 울리지 않도록 20개부터 봄
+      - alert: OntologyReconcileDriftHigh
+        expr: |
+          ontology:reconcile_drift:increase1d >= 20
+          and ontology:reconcile_drift:increase1d > 5 * quantile_over_time(0.5, ontology:reconcile_drift:increase1d[7d:1d] offset 1d)
+          and count_over_time(ontology:reconcile_drift:increase1d[7d:1d] offset 1d) >= 7
+        labels: {severity: ticket}
+        annotations:
+          summary: "재대조 {{ $labels.source }} {{ $labels.type }}: 하루에 {{ $value | humanize }}개를 고침. 지난 7일 중앙값의 5배를 넘어 이벤트를 놓치고 있을 수 있음"
+      # 주기는 15분, 1시간, 6시간. 그 세 배 전에도 지표를 내던 것만 봐서 처음 띄운 직후에는 울리지 않음
+      - alert: OntologyReconcileStopped
+        expr: |
+          (
+            sum by (source, type) (increase(ontology_reconcile_runs_total{result="ok", type=~"Alert|IpBlock"}[45m])) == 0
+            and sum by (source, type) (ontology_reconcile_runs_total{result="ok", type=~"Alert|IpBlock"} offset 45m)
+          ) or (
+            sum by (source, type) (increase(ontology_reconcile_runs_total{result="ok", type=~"CheckRun|Deploy|Incident|Issue|PullRequest"}[3h])) == 0
+            and sum by (source, type) (ontology_reconcile_runs_total{result="ok", type=~"CheckRun|Deploy|Incident|Issue|PullRequest"} offset 3h)
+          ) or (
+            sum by (source, type) (increase(ontology_reconcile_runs_total{result="ok", type=~"Commit|Repo"}[18h])) == 0
+            and sum by (source, type) (ontology_reconcile_runs_total{result="ok", type=~"Commit|Repo"} offset 18h)
+          )
+          or absent(ontology_reconcile_runs_total)
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: "재대조{{ with $labels.source }} {{ . }} {{ $labels.type }}{{ end }}: {{ if $labels.source }}주기의 세 배가 지나도록 한 번도 끝나지 않음{{ else }}프로세스가 지표를 내지 않음{{ end }}. 놓친 이벤트가 고쳐지지 않는 상태"

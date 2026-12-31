@@ -25,6 +25,7 @@ import (
 	"github.com/ai-workkit/bot-approval/signature"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"ontology/actionlog"
 	"ontology/authz"
@@ -76,6 +77,8 @@ type proposalEnv struct {
 	versions map[string]string
 	actions  map[string]defs.Action
 	config   rules.Config
+	// meters는 기록하는 쪽의 지표
+	meters sdkmetric.Reader
 }
 
 func TestProposalsPostgres(t *testing.T) {
@@ -168,7 +171,12 @@ func TestProposalsPostgres(t *testing.T) {
 			}
 			e.send = SubmitProposal(submitter, log)
 			records := http.NewServeMux()
-			recorder := proposals.NewRecorder(api, set, actions)
+			reader := sdkmetric.NewManualReader()
+			recorder, err := proposals.NewRecorder(api, set, actions, sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.meters = reader
 			records.Handle("POST /v1/proposals/{id}/decisions", Decide(recorder, recordKeys(t), log))
 			records.Handle("POST /v1/proposals/{id}/executions", Execute(recorder, recordKeys(t), log))
 			e.record = records

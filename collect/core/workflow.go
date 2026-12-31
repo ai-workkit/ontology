@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/metric"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
@@ -38,8 +39,9 @@ func queueOf(source string) string { return "collect-" + source }
 
 // pendingRef는 아직 쓰지 못한 객체와 그 객체를 가리킨 이벤트.
 type pendingRef struct {
-	Event int64
-	Ref   Ref
+	Event    int64
+	Ref      Ref
+	Received time.Time // 이벤트를 관문이 받은 시각
 }
 
 // progress는 수집기 하나의 자리. 다음 실행에 그대로 넘김.
@@ -117,7 +119,7 @@ func collect(ctx workflow.Context, name string, p *progress, advance func(workfl
 				return // 워크플로가 취소됨
 			}
 			defer running.Release(1)
-			err := workflow.ExecuteActivity(ctx, "Sync", ref.Ref).Get(ctx, nil)
+			err := workflow.ExecuteActivity(ctx, "Sync", ref.Ref, ref.Received).Get(ctx, nil)
 			if temporal.IsCanceledError(err) {
 				return
 			}
@@ -165,9 +167,10 @@ func (a *inboxActivities) Advance(ctx context.Context, last int64) error {
 
 // sourceActivities는 수집기의 큐에 등록하는 활동.
 type sourceActivities struct {
-	source Source
-	inbox  *Inbox
-	store  *Store
+	source   Source
+	inbox    *Inbox
+	store    *Store
+	measures *measures
 }
 
 // Next는 이 수집기의 객체를 가리키는 이벤트가 올 때까지 많아야 pollFor 동안 읽음.
@@ -184,7 +187,7 @@ func (a *sourceActivities) Next(ctx context.Context, after int64) (progress, err
 			for _, ref := range refs {
 				if !seen[ref] {
 					seen[ref] = true
-					page.Pending = append(page.Pending, pendingRef{e.ID, ref})
+					page.Pending = append(page.Pending, pendingRef{e.ID, ref, e.Received})
 				}
 			}
 			return len(page.Pending) < pageRefs
@@ -192,6 +195,7 @@ func (a *sourceActivities) Next(ctx context.Context, after int64) (progress, err
 		if err != nil {
 			return progress{}, err
 		}
+		a.measures.read(ctx, a.source.Name())
 		wait := pollEvery
 		if next > page.After {
 			wait = 0 // 관계없는 이벤트만 읽음. 밀린 이벤트가 많아도 expired에서 읽은 자리를 돌려줌
@@ -212,9 +216,10 @@ func (a *sourceActivities) Next(ctx context.Context, after int64) (progress, err
 	}
 }
 
-// Sync는 객체 하나를 출처에서 다시 읽어 씀.
-func (a *sourceActivities) Sync(ctx context.Context, ref Ref) (Result, error) {
+// Sync는 객체 하나를 출처에서 다시 읽어 씀. received는 그 객체를 가리킨 이벤트를 받은 시각.
+func (a *sourceActivities) Sync(ctx context.Context, ref Ref, received time.Time) (Result, error) {
 	result, err := a.store.Sync(ctx, a.source, ref)
+	a.measures.reflected(ctx, a.source.Name(), ref, received, time.Now(), err)
 	return result, ActivityError(err)
 }
 
@@ -231,9 +236,16 @@ func ActivityError(err error) error {
 }
 
 // Run은 수집기들의 워커를 띄우고 inbox 워크플로가 없으면 시작함. ctx가 끝나거나 워커가 멈추면 돌아옴.
-func Run(ctx context.Context, c client.Client, inbox *Inbox, store *Store, sources []Source) error {
+func Run(ctx context.Context, c client.Client, inbox *Inbox, store *Store, sources []Source, meters metric.MeterProvider) error {
 	if len(sources) == 0 {
 		return errors.New("수집기가 없음")
+	}
+	measures, err := newMeasures(meters)
+	if err != nil {
+		return err
+	}
+	if err := measureBacklog(meters, inbox); err != nil {
+		return err
 	}
 	stopped := make(chan error, len(sources)+1)
 	options := worker.Options{
@@ -244,6 +256,7 @@ func Run(ctx context.Context, c client.Client, inbox *Inbox, store *Store, sourc
 	names := make([]string, len(sources))
 	for i, source := range sources {
 		names[i] = source.Name()
+		measures.start(ctx, names[i])
 	}
 	hub := worker.New(c, WorkflowID, options)
 	hub.RegisterWorkflowWithOptions(collectInbox, workflow.RegisterOptions{Name: WorkflowID})
@@ -252,7 +265,7 @@ func Run(ctx context.Context, c client.Client, inbox *Inbox, store *Store, sourc
 	options.DisableWorkflowWorker = true
 	for _, source := range sources {
 		w := worker.New(c, queueOf(source.Name()), options)
-		w.RegisterActivity(&sourceActivities{source, inbox, store})
+		w.RegisterActivity(&sourceActivities{source, inbox, store, measures})
 		workers = append(workers, w)
 	}
 	var stopping sync.WaitGroup

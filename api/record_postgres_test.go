@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ai-workkit/bot-approval/reqauth"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 func recordKeys(t *testing.T) map[string][]reqauth.Key {
@@ -131,13 +132,39 @@ func testRecordExecution(e proposalEnv) {
 	e.count("obj_ip_block", "1")
 }
 
+// unread는 액션마다의 ontology_execution_readback_failed_total 가운데 0이 아닌 것. 0도 모든 액션에 있어야 함.
+func (e proposalEnv) unread(what, want string) {
+	e.Helper()
+	var data metricdata.ResourceMetrics
+	if err := e.meters.Collect(e.Context(), &data); err != nil {
+		e.Fatal(err)
+	}
+	var got []string
+	points := data.ScopeMetrics[0].Metrics[0].Data.(metricdata.Sum[int64]).DataPoints
+	for _, p := range points {
+		if action, _ := p.Attributes.Value("action"); p.Value > 0 {
+			got = append(got, fmt.Sprint(action.AsString(), " ", p.Value))
+		}
+	}
+	e.equal(what, strings.Join(got, ", "), want)
+	if len(points) != len(e.versions) {
+		e.Errorf("%s: 시계열이 액션 %d개 가운데 %d개에만 있음", what, len(e.versions), len(points))
+	}
+}
+
 func testRecordFailure(e proposalEnv) {
 	id := e.propose(block("203.0.113.0/24", nil), nil).ProposalID
 	failed := ran(map[string]any{"result": "failed", "reason": "readback_absent", "external_ref": ""})
 	e.execute(id, "guard", `200 {"status":"failed"}`, failed)
 	e.execute(id, "guard", `200 {"status":"failed"}`, failed)
 	e.equal("사건", e.one("SELECT concat_ws(' ', status, refusal, actor) FROM proposal_event"), "failed readback_absent svc:guard")
-	e.equal("실행", e.one("SELECT concat_ws(' ', result, readback_ok) FROM obj_execution"), "failed f")
+	e.unread("다시 보낸 실패", "block_ip 1")
+
+	// 실행하기 전에 멈춘 실패는 되읽기의 실패가 아님
+	other := e.propose(block("203.0.112.0/24", nil), nil).ProposalID
+	e.execute(other, "guard", `200 {"status":"failed"}`, ran(map[string]any{"nonce": strings.Repeat("0b", 16), "result": "failed", "reason": "no_handler", "external_ref": ""}))
+	e.unread("실행하지 못한 실패", "block_ip 1")
+	e.equal("실행", e.one("SELECT string_agg(concat_ws(' ', result, readback_ok), ', ') FROM obj_execution"), "failed f, failed f")
 	e.count("obj_ip_block", "0")
 }
 
