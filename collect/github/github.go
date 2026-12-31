@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -206,6 +207,48 @@ func (s *Source) repo(ctx context.Context, node string) (core.Snapshot, error) {
 	return r.snapshot(node, version, properties, core.LinkSet{Link: "repo_owned_by", Ends: base}, core.LinkSet{Link: "path_owned_by", Ends: paths})
 }
 
+// files는 PR이 바꾼 파일의 한 쪽.
+type files struct {
+	Nodes    []struct{ Path string }
+	PageInfo struct {
+		HasNextPage bool
+		EndCursor   string
+	}
+}
+
+// changedPaths는 첫 쪽부터 이어 읽은 경로 전부. GitHub이 목록을 주지 않았으면 nil.
+func (s *Source) changedPaths(ctx context.Context, node string, number int, head string, page *files) (any, error) {
+	if page == nil {
+		return nil, nil
+	}
+	paths := []string{}
+	for {
+		for _, file := range page.Nodes {
+			paths = append(paths, file.Path)
+		}
+		if !page.PageInfo.HasNextPage {
+			return paths, nil
+		}
+		var out struct {
+			Node struct {
+				PullRequest struct {
+					HeadRefOid string
+					Files      *files
+				}
+			}
+		}
+		err := s.client.graphql(ctx, `query($repo:ID!,$number:Int!,$after:String){node(id:$repo){...on Repository{
+			pullRequest(number:$number){headRefOid files(first:100,after:$after){nodes{path} pageInfo{hasNextPage endCursor}}}
+		}}}`, map[string]any{"repo": node, "number": number, "after": page.PageInfo.EndCursor}, &out)
+		if err != nil {
+			return nil, err
+		}
+		if page = out.Node.PullRequest.Files; page == nil || out.Node.PullRequest.HeadRefOid != head {
+			return nil, errors.New("파일 목록을 읽는 사이에 PR의 head가 바뀜")
+		}
+	}
+}
+
 func (s *Source) pullRequest(ctx context.Context, node string, number int) (core.Snapshot, error) {
 	type pull struct {
 		Title, State, BaseRefName, HeadRefOid string
@@ -216,6 +259,7 @@ func (s *Source) pullRequest(ctx context.Context, node string, number int) (core
 		Author                                *actor
 		Labels                                struct{ Nodes []struct{ Name string } }
 		ClosingIssuesReferences               struct{ Nodes []struct{ ID string } }
+		Files                                 *files
 		Commits                               struct {
 			Nodes    []struct{ Commit struct{ Oid string } }
 			PageInfo struct {
@@ -238,6 +282,7 @@ func (s *Source) pullRequest(ctx context.Context, node string, number int) (core
 			nameWithOwner visibility pullRequest(number:$number){
 				title state isDraft updatedAt mergedAt closedAt baseRefName headRefOid mergeCommit{oid}
 				author{__typename login} labels(first:100){nodes{name}} closingIssuesReferences(first:100){nodes{id}}
+				files(first:100){nodes{path} pageInfo{hasNextPage endCursor}}
 				commits(first:100,after:$after){nodes{commit{oid}} pageInfo{hasNextPage endCursor}}
 		}}}}`, map[string]any{"repo": node, "number": number, "after": after}, &out)
 		if err != nil {
@@ -255,6 +300,10 @@ func (s *Source) pullRequest(ctx context.Context, node string, number int) (core
 		}
 		after = &page.PageInfo.EndCursor
 	}
+	paths, err := s.changedPaths(ctx, node, number, pr.HeadRefOid, pr.Files)
+	if err != nil {
+		return core.Snapshot{}, err
+	}
 	labels, issues := []string{}, []string{}
 	for _, label := range pr.Labels.Nodes {
 		labels = append(labels, label.Name)
@@ -268,6 +317,7 @@ func (s *Source) pullRequest(ctx context.Context, node string, number int) (core
 		"author": pr.Author.name(), "base": pr.BaseRefName, "head_sha": pr.HeadRefOid, "merge_sha": nil,
 		"merged_at": pr.MergedAt, "closed_at": pr.ClosedAt, "labels": labels,
 		"changed_paths_ref": fmt.Sprintf("%s/repos/%s/pulls/%d/files", s.client.api, repo.NameWithOwner, number),
+		"changed_paths":     paths,
 	}
 	if pr.MergeCommit != nil {
 		properties["merge_sha"] = pr.MergeCommit.Oid

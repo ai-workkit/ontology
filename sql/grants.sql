@@ -169,15 +169,15 @@ SELECT keep_policy('obj_person', 'api', 'FOR ALL TO ontology_api USING (markings
 SELECT keep_policy('obj_person', 'work', 'FOR ALL TO ontology_derive, ontology_sync_idp USING (true) WITH CHECK (true)');
 
 GRANT SELECT ON obj_proposal TO ontology_analyst, ontology_api, ontology_derive;
-GRANT INSERT ("action_type", "action_type_version", "bound_sha", "deleted_at", "evidence_refs", "expires_at", "id", "markings", "observed_at", "on_behalf_of", "params", "reason", "requested_by", "source_system", "source_version") ON obj_proposal TO ontology_api;
+GRANT INSERT ("action_type", "action_type_version", "bound_sha", "deleted_at", "evidence_refs", "expires_at", "id", "markings", "observed_at", "on_behalf_of", "params", "reason", "requested_by", "run", "source_system", "source_version", "target_ref") ON obj_proposal TO ontology_api;
 SELECT keep_policy('obj_proposal', 'analyst', 'FOR SELECT TO ontology_analyst USING (markings = ''{}'' AND (EXISTS (SELECT FROM unnest(markings) m WHERE starts_with(m, ''repo:'')) OR id_repo(id) IN (SELECT open_repos()) OR markings_complete(id, markings)))');
 SELECT keep_policy('obj_proposal', 'api', 'FOR ALL TO ontology_api USING (markings <@ (SELECT passed_markings()) AND (EXISTS (SELECT FROM unnest(markings) m WHERE starts_with(m, ''repo:'')) OR id_repo(id) IN (SELECT open_repos()) OR markings_complete(id, markings))) WITH CHECK (true)');
 SELECT keep_policy('obj_proposal', 'work', 'FOR ALL TO ontology_derive USING (true) WITH CHECK (true)');
 
-GRANT SELECT ("valid_from", "base", "changed_paths_ref", "closed_at", "deleted_at", "draft", "head_sha", "id", "labels", "markings", "merge_sha", "merged_at", "number", "observed_at", "source_system", "source_version", "state", "title") ON obj_pull_request TO ontology_analyst, ontology_api, ontology_derive;
+GRANT SELECT ("valid_from", "base", "changed_paths", "changed_paths_ref", "closed_at", "deleted_at", "draft", "head_sha", "id", "labels", "markings", "merge_sha", "merged_at", "number", "observed_at", "source_system", "source_version", "state", "title") ON obj_pull_request TO ontology_analyst, ontology_api, ontology_derive;
 GRANT SELECT,
-    INSERT ("author", "base", "changed_paths_ref", "closed_at", "deleted_at", "draft", "head_sha", "id", "labels", "markings", "merge_sha", "merged_at", "number", "observed_at", "source_system", "source_version", "state", "title"),
-    UPDATE ("author", "base", "changed_paths_ref", "closed_at", "deleted_at", "draft", "head_sha", "labels", "markings", "merge_sha", "merged_at", "number", "observed_at", "source_system", "source_version", "state", "title")
+    INSERT ("author", "base", "changed_paths", "changed_paths_ref", "closed_at", "deleted_at", "draft", "head_sha", "id", "labels", "markings", "merge_sha", "merged_at", "number", "observed_at", "source_system", "source_version", "state", "title"),
+    UPDATE ("author", "base", "changed_paths", "changed_paths_ref", "closed_at", "deleted_at", "draft", "head_sha", "labels", "markings", "merge_sha", "merged_at", "number", "observed_at", "source_system", "source_version", "state", "title")
     ON obj_pull_request TO ontology_sync_github;
 SELECT keep_policy('obj_pull_request', 'analyst', 'FOR SELECT TO ontology_analyst USING (markings = ''{}'' AND (EXISTS (SELECT FROM unnest(markings) m WHERE starts_with(m, ''repo:'')) OR id_repo(id) IN (SELECT open_repos()) OR markings_complete(id, markings)))');
 SELECT keep_policy('obj_pull_request', 'api', 'FOR ALL TO ontology_api USING (markings <@ (SELECT passed_markings()) AND (EXISTS (SELECT FROM unnest(markings) m WHERE starts_with(m, ''repo:'')) OR id_repo(id) IN (SELECT open_repos()) OR markings_complete(id, markings))) WITH CHECK (true)');

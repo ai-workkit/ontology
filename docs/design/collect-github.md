@@ -24,6 +24,7 @@
 | `PullRequest.author`, `Commit.author_login` | 웹훅과 같은 로그인. 봇은 `dependabot[bot]`처럼 끝에 `[bot]`. `pii` 표지가 붙어 수집기만 읽음 |
 | `Commit.message_title` | 커밋 메시지의 첫 줄. 나머지는 저장하지 않음 |
 | `changed_paths_ref`, `paths_ref` | 경로 목록을 주는 REST 주소 |
+| `changed_paths` | PR이 바꾼 파일의 경로 전부. 이름을 바꾼 파일은 새 경로만 있음. GitHub이 목록을 주지 않으면 빈 값. 규칙 `attachment_paths_changed`가 읽음 |
 | `CheckRun.attempt` | 그 체크가 돈 시도. GraphQL은 워크플로의 마지막 시도만 주므로 재실행한 워크플로는 REST의 작업에서 읽음 |
 | `CheckRun.workflow_ref` | 워크플로 파일의 경로. Actions가 아닌 체크는 `attempt`와 함께 비어 있음 |
 | `markings` | 공개 저장소는 빈 목록, 비공개와 사내 저장소는 `repo:<저장소 node_id>` |
@@ -78,7 +79,7 @@ bot-guard의 변경용 App과 따로 만든 App의 설치 하나를 씀.
 - 기다리는 동안 온 객체는 GitHub을 부르지 않고 남은 시간 뒤에 재시도함. 제한 중에 계속 부르면 App이 막힐 수 있음
 - 남은 시간은 응답의 `Date`를 기준으로 셈. 이 서버의 시계가 틀려도 됨
 - 멈춘 시각은 프로세스마다 가짐. 다른 워커는 자기가 한 번 거절된 뒤 멈춤
-- 객체 하나에 GraphQL 1번. 커밋이 100개가 넘는 PR은 100개마다 1번 더, 재실행한 워크플로의 체크는 REST 1번 더
+- 객체 하나에 GraphQL 1번. 커밋이나 파일이 100개가 넘는 PR은 각각 100개마다 1번 더, 재실행한 워크플로의 체크는 REST 1번 더
 
 ## 재대조
 
@@ -110,9 +111,11 @@ bot-guard의 변경용 App과 따로 만든 App의 설치 하나를 씀.
 | 빠뜨린 속성과 링크 | `TestFetch_FillsDefinition` |
 | 없는 객체와 권한 오류의 구분 | `TestFetch_Errors` |
 | 끝까지 읽지 못한 목록 | `TestList` |
+| 읽는 사이에 head가 바뀐 PR의 파일 목록 | `TestFetch_HeadMovedBetweenPages` |
 | 도구 ID를 읽지 못함 | `사람_찾기` |
 | 반영 지연 p95 2분 | `반영_지연` |
 
 - 한글 이름의 테스트는 `collect/github/postgres_test.go`의 `TestPostgres` 아래에 있음
 - `testdata/*.http`는 공개 저장소에서 녹화한 응답. 로그인을 바꾸고 REST 응답은 읽는 필드만 남김. `token.http`, `list-repos.http`는 App이 있어야 받을 수 있어 GitHub 문서의 예시로 만듦
+- `pull.http`, `pull-bot.http`의 `files`는 2026-12-31에 같은 PR에서 읽어 더한 값
 - `testdata/events.json`은 [octokit/webhooks](https://github.com/octokit/webhooks/tree/main/payload-examples/api.github.com)의 예시 웹훅에서 읽는 필드만 남기고 ID를 녹화한 저장소의 것으로 바꾼 것

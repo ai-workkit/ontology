@@ -46,7 +46,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: tools/postgres-tls.sh '${{ job.services.postgres.id }}' "$RUNNER_TEMP/postgres-tls"
-      - run: go test -p 1 -count=1 -tags integration ./migrate/... ./store/... ./actionlog/... ./collect/... ./cmd/collector/... ./worm/... ./authz/... ./retention/... ./api/...
+      - run: go test -p 1 -count=1 -tags integration ./migrate/... ./store/... ./actionlog/... ./collect/... ./cmd/collector/... ./worm/... ./authz/... ./retention/... ./api/... ./rules/...
         env:
           PGHOST: 127.0.0.1
           PGPORT: ${{ job.services.postgres.ports['5432'] }}

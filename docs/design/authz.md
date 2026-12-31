@@ -10,6 +10,7 @@
 |---|---|---|
 | `person:<id>` | `person_markings()`의 `repo:`·`team:`, 설정에서 온 `security`·`data:customer`·`pii` | `Decider.As`, 정책 |
 | `svc:reconcile-ops` | `security` | 정책만. `Decider.As`는 거부함 |
+| `svc:proposals` | 모든 표지 | `authz.SeeAll`만. 아래 「제안을 판정할 때」 |
 | `team:<slug>` | `team_markings()`의 `repo:`·`team:`, 설정에서 온 `security`·`data:customer` | `Bots.As`(예약 실행의 소유 팀), 정책. `Decider.As`는 거부함 |
 | 그 밖(`bot:`, 빈 값, 모르는 사람과 팀, 퇴사자) | 없음. 아무 행도 보이지 않음 | 봇은 요청자나 소유 팀을 주체로 읽음(「봇이 읽을 때」) |
 
@@ -128,6 +129,14 @@ err = bots.As(ctx, token, authz.ScopeQuery, "open_issues", func(tx pgx.Tx, s aut
 - 공개 키의 경로와 `sites`를 설정에서 읽어 `NewBots`에 넘김
 - 제안의 `requested_by`는 `Claims.Subject`로 채움. 본문이 봇을 적었으면 `Claims.CheckBot`으로 견줌
 - `Claims.ApprovalID`가 있으면 그 제안의 `requested_by`가 `Claims.Subject`와 같은지, 승인됐는지 확인
+
+## 제안을 판정할 때
+
+- 검증 규칙은 「겹치는 차단이 없음」처럼 없는 것을 확인함. 제안자에게 보이지 않는 객체가 있으면 잘못 통과하므로 `authz.SeeAll`로 트랜잭션의 주체를 `svc:proposals`로 바꾼 뒤 판정함
+- 이 주체는 역할의 표지 셋, 저장소와 접근 목록에 있는 `repo:` 전부, `team:` 전부를 통과함
+- 읽은 값은 제안자에게 돌려주지 않음. 밖으로 나가는 것은 통과 여부와 거부 코드뿐임. 제안자는 거부 코드로 자기가 볼 수 없는 객체가 있다는 것까지는 알 수 있음
+- 제안에 적은 객체를 제안자가 볼 수 있는지는 주체를 바꾸기 전에 확인함
+- 주체를 바꾸는 권한은 새로 생기지 않음. `ontology_api`로 접속한 프로세스는 전에도 어느 주체든 정할 수 있었음
 
 ## DB 함수
 

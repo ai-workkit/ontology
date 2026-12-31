@@ -33,7 +33,7 @@ ai-workkit이 다루는 업무 대상을 객체 유형과 링크 유형으로 �
 |---|---|---|---|---|
 | `Repo` | `full_name`, `default_branch`, `visibility`, `archived`, `topics`, `codeowners_sha` | GitHub REST·웹훅 `repository` | 2분 / 6시간 | `source:github` |
 | `Service` | `name`, `tier`(1~3), `runtime`, `deploy_target`, `slo_ref` | 서비스 카탈로그 파일(저장소 안 `service.yaml`) | 2분(push 웹훅) / 6시간 | `source:catalog` |
-| `PullRequest` | `number`, `title`, `state`, `draft`, `author`, `base`, `head_sha`, `merge_sha`, `merged_at`, `closed_at`, `changed_paths_ref`, `labels` | GitHub 웹훅 `pull_request` | 2분 / 1시간(열린 것만) | `source:github` |
+| `PullRequest` | `number`, `title`, `state`, `draft`, `author`, `base`, `head_sha`, `merge_sha`, `merged_at`, `closed_at`, `changed_paths_ref`, `changed_paths`, `labels` | GitHub 웹훅 `pull_request` | 2분 / 1시간(열린 것만) | `source:github` |
 | `Commit` | `sha`, `author_login`, `committed_at`, `message_title`, `paths_ref` | GitHub 웹훅 `push` | 2분 / 6시간 | `source:github` |
 | `Finding` | `rule_id`, `rule_version`, `path`, `line`, `severity`, `severity_raw`, `category`, `review_sha`, `label`(action, 6분류), `applied_before_merge`(derived), `outdated_7d`(derived) | review-bot 실행 기록(bot-record span), 사람 라벨은 액션 | 실행 직후 / 하루 | `source:botrun` |
 | `CheckRun` | `name`, `head_sha`, `status`, `conclusion`, `started_at`, `completed_at`, `attempt`, `workflow_ref` | GitHub 웹훅 `check_run`·`workflow_run` | 2분 / 1시간 | `source:github` |
@@ -69,7 +69,7 @@ ai-workkit이 다루는 업무 대상을 객체 유형과 링크 유형으로 �
 |---|---|---|---|---|
 | `Bot` | `bot_id`, `definition_version`, `owner_team`, `kind`, `data_scope`, `enabled`, `budget` | bot-runtime 봇 정의(`bot.v1`) | 정의 병합 직후 / 하루 | `source:botdef` |
 | `BotRun` | `trace_id`, `bot`, `trigger`, `task_key`, `execution_status`, `model`, `prompt_version`, `cost_usd`, `latency_ms`, `verified`, `unverified` | bot-record span(OTel Collector → 온톨로지 수집기), software-factory 저널 | 1분 / 하루(대사와 같은 창) | `source:botrun` |
-| `Proposal` | `action_type`, `action_type_version`, `params`, `reason`, `bound_sha`, `requested_by`(봇 또는 사람), `on_behalf_of`, `status`, `expires_at`, `evidence_refs` | 액션 제안(온톨로지 API) | 즉시 / 하루 | `action` |
+| `Proposal` | `action_type`, `action_type_version`, `params`, `target_ref`, `reason`, `bound_sha`, `run`(`BotRun`), `requested_by`(봇 또는 사람), `on_behalf_of`, `status`, `expires_at`, `evidence_refs` | 액션 제안(온톨로지 API) | 즉시 / 하루 | `action` |
 | `Approval` | `proposal`, `approver`, `decision`(`approve`, `reject`), `decided_at`, `role_at_decision` | bot-approval 이벤트 | 즉시 / 하루 | `action` |
 | `Execution` | `proposal`, `envelope_nonce`, `executor_version`, `started_at`, `result`, `readback_ok`, `external_ref` | bot-guard 실행 기록 | 즉시 / 하루 | `action` |
 | `Outcome` | `subject`(Proposal 또는 Finding), `kind`, `value`, `decided_by`(`human`, `rule`), `decided_at` | 재채점 작업, 사람 라벨 액션 | 하루 | `action` |

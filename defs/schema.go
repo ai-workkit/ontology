@@ -79,6 +79,17 @@ type Set struct {
 	Links   map[string]Link   // 키는 링크 이름
 }
 
+// TypeOf는 객체 ID의 앞부분(id_prefix)으로 정한 유형. 모르는 앞부분이면 빈 글자.
+func (s Set) TypeOf(id string) string {
+	prefix, _, _ := strings.Cut(id, ":")
+	for name, o := range s.Objects {
+		if o.IDPrefix == prefix {
+			return name
+		}
+	}
+	return ""
+}
+
 type Problem struct {
 	File    string // 정의 집합 폴더 기준 경로. 예: types/finding.yaml
 	Pointer string // 파일 안 위치(JSON Pointer). 파일 전체면 빈 글자

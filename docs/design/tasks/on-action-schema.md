@@ -14,8 +14,8 @@
 ## 범위 밖
 
 - 실제 액션 정의 열 개(`actions/`)와 CI의 `lint actions` 단계: 이슈 #7
-- 검증 규칙 함수의 구현과 파라미터 값 검사: 이슈 #31(Go), `bot-guard#4`(Rust). 이 계약은 이름, 인자, 도는 단계까지 정함. `mute_of_alert`(이슈 #63)와 `review_of_pr`(이슈 #51)의 Go 구현만 `rules/`에 먼저 둠
-- 규칙 함수의 공용 테스트 벡터: 이슈 #32. 파일 형식과 `mute_of_alert` 사례는 이슈 #63, `objects` 필드와 `review_of_pr` 사례는 이슈 #51에서 먼저 더함(아래 「공용 벡터」)
+- 검증 규칙 함수의 구현과 파라미터 값 검사: 이슈 #31(Go), `bot-guard#4`(Rust). 이 계약은 이름, 인자, 도는 단계, 통과 조건을 정함. 규칙 함수의 Go 구현은 `rules/`에 있음
+- 규칙 함수의 공용 테스트 벡터: 이슈 #32. 형식은 아래 「공용 벡터」. Go 쪽 사례는 규칙마다 있음
 - `ontology_edits`를 실제로 적용하는 코드와 기록 표: 이슈 #10, #31
 - 승인 역할과 IdP 그룹의 대응: 이슈 #3
 - bot-guard의 핸들러 목록 파일 생성: `bot-guard#4`
@@ -146,6 +146,9 @@
 | `attachment_items_max` | `param`: `attachment`, `max`: 1~1000 | 첨부가 JSON 배열이고 항목이 `max`개 이하 |
 | `outside_window` | `config` | 지금 시각이 설정의 금지 시간대 밖 |
 
+- 설정에 없는 이름, 빈 `cidr_disjoint` 목록, 대역으로 읽히지 않는 값은 판정하지 못한 것임. 빈 `in_config` 목록은 모두 거부하고 빈 금지 시간대 목록은 모두 통과함
+- 금지 시간대는 시작 시각을 포함하고 끝 시각은 포함하지 않음
+
 단계가 `propose, sign`인 함수. 객체 저장소나 제안 기록을 읽음. 실행기는 객체 저장소를 읽지 않으므로 `execute`를 적을 수 없음.
 
 | 함수 | 인자 | 통과 조건 |
@@ -153,13 +156,13 @@
 | `no_active_overlap` | `param`: `cidr` | 해제되지 않은 `IpBlock`과 대역이 겹치지 않음 |
 | `pr_of_run` | `pr`: `ref(PullRequest)` | 제안한 실행을 부른 PR과 같음 |
 | `head_sha_current` | `pr`: `ref(PullRequest)`, `sha`: `sha` | `sha`가 PR의 현재 head |
-| `attachment_paths_changed` | `param`: `attachment`, `pr`: `ref(PullRequest)` | 첨부의 지적마다 `path`가 PR 변경 경로 안에 있음 |
+| `attachment_paths_changed` | `param`: `attachment`, `pr`: `ref(PullRequest)` | 첨부가 JSON 배열이고 항목마다 `path`가 PR 변경 경로 안에 있음. 경로 목록을 읽지 못한 PR이면 거부 |
 | `once_per_run` | `pr`: `ref(PullRequest)` | 같은 실행이 같은 PR에 낸 다른 제안이 없음 |
-| `no_open_duplicate` | `param`: `string` | 같은 키로 열린 이슈나 대기 중인 제안이 없음 |
+| `no_open_duplicate` | `param`: `string` | 같은 이름의 파라미터에 같은 키를 적은 제안 가운데 대기 중이거나, 만든 이슈가 열린 것이 없음 |
 | `evidence_not_marked` | `param`: `object_ref`, `markings`: `security`·`data:customer`·`pii` 목록 | 근거 객체에 적은 표지가 없음 |
-| `check_run_passed` | `check_run`: `ref(CheckRun)`, `digest`: `sha`, `max_age`: 1~604800초 | 확인이 같은 digest에서 통과했고 끝난 지 `max_age` 안 |
-| `digest_running` | `service`: `ref(Service)`, `env`: `enum`, `digest`: `sha` | 그 환경에 그 digest가 떠 있음 |
-| `digest_deployed_before` | `service`: `ref(Service)`, `env`: `enum`, `digest`: `sha` | 그 환경에 전에 배포한 적이 있는 digest |
+| `check_run_passed` | `check_run`: `ref(CheckRun)`, `digest`: `sha`, `max_age`: 1~604800초 | 확인이 같은 digest에서 통과했고 끝난 지 `max_age` 안. `CheckRun`에 digest가 없어 지금은 늘 거부 |
+| `digest_running` | `service`: `ref(Service)`, `env`: `enum`, `digest`: `sha` | 그 환경에서 성공했고 되돌리지 않은 배포 가운데 가장 늦게 끝난 것이 그 digest |
+| `digest_deployed_before` | `service`: `ref(Service)`, `env`: `enum`, `digest`: `sha` | 그 환경에 배포해 성공한 적이 있는 digest |
 | `no_open_incident` | `service`: `ref(Service)`, `severities`: `sev1`·`sev2` 목록 | 그 서비스에 열린 해당 등급 장애가 없음 |
 | `matchers_single_alert` | `matchers`: `string_list`, `alert`: `ref(Alert)` | 매처가 그 알림 규칙 하나에만 맞음 |
 | `slo_alert_has_incident` | `alert`: `ref(Alert)` | tier 1 SLO 호출 알림이면 열린 장애가 있음 |
@@ -167,18 +170,32 @@
 | `mute_of_alert` | `mute`: `ref(Mute)`, `alert`: `ref(Alert)` | `mute`의 `mute_of` 링크가 `alert`를 가리킴. 링크가 없으면 거부 |
 | `review_of_pr` | `review_id`: `string`, `pr`: `ref(PullRequest)` | `external_ref`가 `review_id`와 글자 그대로 같은 `Execution`이 있고, 그 실행의 제안(`execution_of`)이 `post_review_comment`이며 제안의 대상(`proposal_targets`)이 `pr`임. 그런 실행 기록이 없으면 거부 |
 
+- 규칙은 모든 객체를 보는 주체로 읽음(`docs/design/authz.md` 「제안을 판정할 때」). 지워진 객체는 없는 것임
+- `no_active_overlap`은 만료 시각이 지났어도 `removed_at`이 빈 차단을 센다. 게이트웨이에서 풀린 것을 확인해야 해제한 것임
+- `no_open_duplicate`는 `Issue`에 중복 키가 없어 같은 키의 제안과 그 실행의 `external_ref`(`Issue.key`)로 이슈를 찾음
+  - `pending`은 `expires_at` 전까지, `approved`는 결과가 올 때까지 대기 중임
+  - 이슈를 찾지 못했거나 `status_category`가 `done`이 아니면 열린 것으로 봄. 봇이 만들지 않은 이슈는 보지 못함
+- `Deploy.result`는 `success`만 성공으로 봄. 배포 수집기가 이 값을 써야 함. `image_digest` 앞의 `sha256:`은 떼고 견줌
+- 장애와 서비스는 `incident_from`의 알림이 울린 곳(`alert_on`, `endpoint_of`)으로 이음. 알림이 이어지지 않은 장애는 어느 서비스의 것인지 알 수 없어 세지 않음
+  - 등급이 빈 열린 장애는 `no_open_incident`가 해당하는 것으로 봄
+- `slo_alert_has_incident`는 `severity`가 `page`인 알림을 호출 알림으로 봄. 심각도, 서비스, `tier`를 모르면 tier 1 호출 알림으로 다루고, 열린 장애는 그 알림이나 같은 서비스의 알림에서 시작한 것임
+- `matchers_single_alert`는 매처가 모두 `<라벨>=<값>`이고 라벨이 겹치지 않으며 `alertname`이 대상 알림의 `rule`과 같으면 통과함. 매처의 형식은 bot-guard의 `mute_alert` 핸들러와 같음
 - `create_issue`의 라벨 허용 목록은 `string_list`의 `values_from`이, `mute_alert`의 7일 상한은 `duration`의 `max`가 맡으므로 함수를 두지 않음
 - 함수를 더하거나 인자를 바꾸면 이 표, `defs/action.go`, Go·Rust 구현, 공용 벡터를 함께 고침
 
 ### 공용 벡터
 
-`testdata/rules/vectors.json`은 사례의 배열임. 규칙마다 통과와 거부 사례가 하나 이상 있어야 함.
+`testdata/rules/vectors.json`은 사례의 배열임. 규칙마다 통과와 거부 사례가 하나 이상 있어야 함. 늘 거부하는 `check_run_passed`만 거부 사례뿐임.
 
 | 필드 | 뜻 |
 |---|---|
 | `name` | 사례 이름 |
 | `rule`, `args` | 정의의 `rule.name`, `rule.args`와 같은 값 |
 | `params` | 승인 문서의 `params`와 같은 모양의 값 |
+| `run`, `proposal` | 제안한 실행의 `BotRun` ID와, 이미 기록한 제안이면 그 ID. 규칙이 쓰지 않으면 뺌 |
+| `now` | 판정하는 시각(RFC 3339) |
+| `config` | 설정값. `lists`(이름마다 문자열 목록)와 `windows`(이름마다 `start`, `end`) |
+| `attachments` | 첨부 이름과 내용(문자열) |
 | `objects` | 객체 저장소에 있는 객체. `type`(유형 이름), `id`, `properties`. 규칙이 객체를 읽지 않으면 뺌. 적지 않은 속성은 값이 없는 것임 |
 | `links` | 객체 저장소에 있는 링크. `link`(링크 이름), `from`, `to`(객체 ID) |
 | `pass` | 통과면 `true`, 거부면 `false` |
@@ -186,7 +203,7 @@
 - 거부 코드는 정의의 검증 `id`에서 나오므로 벡터에 적지 않음
 - `mute_of` 링크가 둘 이상인 음소거는 N:1을 어긴 상태라 거부함. `review_of_pr`의 `execution_of`, `proposal_targets`도 같음
 - `external_ref`가 같은 리뷰 실행이 다른 PR에도 있으면 `review_of_pr`는 거부함
-- 저장소 오류, 값이 없는 파라미터, 구현되지 않은 규칙은 거부 코드가 없는 오류로 끝나고 통과하지 않음
+- 저장소 오류, 값이 없는 파라미터, 잘못된 설정, 구현되지 않은 규칙은 거부 코드가 없는 오류로 끝나고 통과하지 않음
 - 단계에 `execute`가 없는 규칙의 사례는 실행기 대조에서 제외함
 
 ### 규칙이 읽는 정의
@@ -204,10 +221,9 @@
 | `no_active_overlap` | `IpBlock`(`cidr`, `removed_at`) |
 | `pr_of_run` | `BotRun`, `run_on` |
 | `head_sha_current` | `PullRequest.head_sha` |
-| `attachment_paths_changed` | `PullRequest.changed_paths_ref` |
-| `once_per_run` | `Proposal`, `proposed_in`, `proposal_targets` |
-| `no_open_duplicate` | `Issue`(`status_category`), `Proposal`(`params`, `status`) |
-| `check_run_passed` | `CheckRun`의 `head_sha`, `conclusion`, `completed_at` |
+| `attachment_paths_changed` | `PullRequest.changed_paths` |
+| `once_per_run` | `Proposal`(`run`, `target_ref`) |
+| `no_open_duplicate` | `Issue`(`key`, `status_category`), `Proposal`(`params`, `status`, `expires_at`), `Execution`(`proposal`, `external_ref`) |
 | `digest_running` | `Deploy`(`env`, `image_digest`, `result`, `finished_at`, `rolled_back_at`), `deploy_of` |
 | `digest_deployed_before` | `Deploy`(`env`, `image_digest`, `result`), `deploy_of` |
 | `no_open_incident` | `Incident`(`severity`, `resolved_at`), `Alert`, `Endpoint`, `incident_from`, `alert_on`, `endpoint_of` |
@@ -218,7 +234,9 @@
 | `review_of_pr` | `Execution`(`external_ref`), `Proposal`(`action_type`), `execution_of`, `proposal_targets` |
 
 - 표에 없는 함수는 파라미터와 설정 밖의 정의를 읽지 않음
-- `mute_of_alert`, `review_of_pr` 말고는 아직 구현이 없어 「통과 조건」에서 옮긴 것임. 구현할 때(#31) 읽는 것이 다르면 이 표와 `defs/action.go`의 `ruleReads`를 함께 고침
+- `rules/`의 `TestRuleReads`가 공용 벡터를 돌리며 읽은 정의를 모아 `defs/action.go`의 `ruleReads`와 견줌. 구현이 읽는 것을 바꾸면 이 표와 함께 고침
+- 공통 속성(`id`, `markings`)은 모든 유형에 있고 `deprecated`가 될 수 없어 적지 않음
+- `once_per_run`이 링크 `proposed_in` 대신 `Proposal.run`을 보는 이유: `BotRun`은 실행이 끝난 뒤에 생기고, 끝 객체가 없는 링크는 행 보안 때문에 보이지 않음. 링크를 보면 실행 중에 낸 제안이 없는 것으로 읽힘
 - 정의 집합에 없는 이름은 보지 않음
 
 ### 온톨로지 편집
