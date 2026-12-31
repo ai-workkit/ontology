@@ -58,6 +58,7 @@ func TestPostgres(t *testing.T) {
 	t.Run("개인정보", testPersonalData)
 	t.Run("본문_백업의_보호", testBackupGuards)
 	t.Run("되살리지_않음", testNoResurrection)
+	t.Run("예약", testSchedule)
 }
 
 // startStore는 SeaweedFS 컨테이너를 띄우고 NewClient가 읽는 환경 변수를 정함.

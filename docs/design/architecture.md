@@ -286,7 +286,7 @@ ops-board 집계(DDSketch 시간 창) ──────┘                     
 | 재대조 drift 급증 | 하루 drift가 지난 7일 중앙값의 5배 | 티켓 |
 | 권한 표지 동기화 실패 | 저장소 접근 목록을 1시간 넘게 맞추지 못한 저장소가 있음(2회 연속 실패). `collector`의 로그 `경보 access:` | 티켓(권한 축소 반영 지연 위험) |
 | 색인 지연 | 10분 초과 | 티켓 |
-| 액션 기록 내보내기 실패 | `action-log`의 `export`, `verify-export`, `backup`이 0이 아닌 종료 코드로 끝남 | 티켓 |
+| 액션 기록 내보내기 실패 | `action-log`의 `export`, `verify-export`, `backup`이 0이 아닌 종료 코드로 끝남. 매일의 예약은 지표 `ontology_action_log_runs_total`의 `broken`과 `failed` | 티켓 |
 
 - DB 경보(주 노드 없음, 동기 대기 없음, 백업 나이, 복구 리허설 실패)는 bot-deploy 경보 규칙에 있다
 - 호출 경보마다 런북을 `ontology` 저장소 `docs/runbooks/`에 둔다

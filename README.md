@@ -1296,6 +1296,7 @@ go run ./cmd/action-log export            # 앞 덤프 다음의 연쇄를 오�
 go run ./cmd/action-log verify-export     # 내보낸 덤프를 모두 검사
 go run ./cmd/action-log backup            # 본문 백업을 DB와 맞추고 지운 기록의 백업을 지움
 go run ./cmd/action-log restore -bodies   # 빈 DB에 연쇄와 본문을 복원
+go run ./cmd/action-log worker export     # export, backup, verify-export 가운데 하나를 매일 예약하고 실행함
 ```
 
 - 저장소는 `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `ACTION_LOG_WORM_BUCKET`, `ACTION_LOG_BODY_BUCKET`에서 읽음.
