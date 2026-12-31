@@ -1,0 +1,12 @@
+# service.yaml의 초안이라고 꾸민 것. 맞음 넷, 틀림 하나, 미정 하나
+api_version: mapping.v1
+object: Service
+system: example-catalog
+markings: []
+fields:
+  id: {from: /metadata/name}
+  name: {from: /metadata/name}
+  tier: {undecided: true}
+  runtime: {from: /spec/language}
+  deploy_target: {from: /metadata/annotations/example.com~1cluster}
+  slo_ref: {none: true}
