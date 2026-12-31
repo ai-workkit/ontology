@@ -103,17 +103,20 @@ func TestSubmitProposal(t *testing.T) {
 
 func TestProposalRefusesCaller(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.Handle("GET /v1/proposals/{id}", Proposal(nil, queryKeys(t), slog.New(slog.DiscardHandler)))
+	mux.Handle("GET /v1/proposals/{id}", Proposal(nil, nil, definitions(t), queryKeys(t), slog.New(slog.DiscardHandler)))
 	for name, c := range map[string]struct {
 		id, caller, key, body string
 		status                int
 		want                  string
 	}{
-		"서명이 틀림":       {"p-1", proposalReader, "0a", "", 401, `{"code":"unauthorized"}`},
-		"approval이 아님": {"p-1", "bot-runtime", "0a", "", 403, `{"code":"wrong_caller"}`},
-		"모르는 글자":       {"a%2Fb", proposalReader, "0d", "", 404, `{"code":"unknown_proposal"}`},
-		"긴 ID":         {strings.Repeat("a", 129), proposalReader, "0d", "", 404, `{"code":"unknown_proposal"}`},
-		"4KiB를 넘는 본문":  {"p-1", proposalReader, "0d", strings.Repeat(" ", 4<<10+1), 413, `{"code":"too_large"}`},
+		"서명이 틀림":        {"p-1", proposalReader, "0a", "", 401, `{"code":"unauthorized"}`},
+		"approval이 아님":  {"p-1", "bot-runtime", "0a", "", 403, `{"code":"wrong_caller"}`},
+		"모르는 글자":        {"a%2Fb", proposalReader, "0d", "", 404, `{"code":"unknown_proposal"}`},
+		"긴 ID":          {strings.Repeat("a", 129), proposalReader, "0d", "", 404, `{"code":"unknown_proposal"}`},
+		"사람이 아닌 viewer": {"p-1?viewer=bot:a", proposalReader, "0d", "", 400, `{"code":"bad_request"}`},
+		"빈 viewer":      {"p-1?viewer=", proposalReader, "0d", "", 400, `{"code":"bad_request"}`},
+		"겹친 viewer":     {"p-1?viewer=person:1&viewer=person:2", proposalReader, "0d", "", 400, `{"code":"bad_request"}`},
+		"4KiB를 넘는 본문":   {"p-1", proposalReader, "0d", strings.Repeat(" ", 4<<10+1), 413, `{"code":"too_large"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "/v1/proposals/"+c.id, strings.NewReader(c.body))
@@ -127,7 +130,7 @@ func TestProposalRefusesCaller(t *testing.T) {
 	}
 	// 200과 503은 DB가 있어야 해 TestProposalsPostgres가 봄
 	statuses, _ := documentedQuery(t, "/v1/proposals/{id}", "get")
-	if want := map[int]bool{200: true, 401: true, 403: true, 404: true, 413: true, 503: true}; !maps.Equal(statuses, want) {
+	if want := map[int]bool{200: true, 400: true, 401: true, 403: true, 404: true, 413: true, 503: true}; !maps.Equal(statuses, want) {
 		t.Errorf("openapi.yaml의 상태 %v", statuses)
 	}
 }

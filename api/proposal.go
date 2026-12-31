@@ -8,12 +8,14 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/ai-workkit/bot-approval/reqauth"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"ontology/authz"
+	"ontology/defs"
 	"ontology/proposals"
 )
 
@@ -101,7 +103,8 @@ func refuseProposal(ctx context.Context, w http.ResponseWriter, err error, log *
 }
 
 // Proposal은 GET /v1/proposals/{id}. 승인 게이트가 승인할 내용을 읽음.
-func Proposal(db *pgxpool.Pool, keys map[string][]reqauth.Key, log *slog.Logger) http.Handler {
+// viewer를 주면 그 사람이 볼 수 있는 만큼 근거의 값을 더함. 없으면 응답이 전과 같음.
+func Proposal(db *pgxpool.Pool, subjects Subjects, set defs.Set, keys map[string][]reqauth.Key, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := signedBody(w, r, keys, proposalReader, maxProposalBody); !ok {
 			return
@@ -111,9 +114,22 @@ func Proposal(db *pgxpool.Pool, keys map[string][]reqauth.Key, log *slog.Logger)
 			refuse(w, http.StatusNotFound, "unknown_proposal")
 			return
 		}
+		viewers, asked := r.URL.Query()["viewer"]
+		if asked && (len(viewers) != 1 || !strings.HasPrefix(viewers[0], "person:")) {
+			refuse(w, http.StatusBadRequest, "bad_request")
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), proposalTimeout)
 		defer cancel()
-		p, err := proposals.Read(ctx, db, id)
+		var out struct {
+			proposals.Proposal
+			Evidence []evidence `json:"evidence,omitzero"`
+		}
+		var err error
+		out.Proposal, err = proposals.Read(ctx, db, id)
+		if err == nil && asked {
+			out.Evidence, err = evidenceFor(ctx, subjects, set, viewers[0], out.EvidenceRefs, out.RecordedAt)
+		}
 		switch {
 		case errors.Is(err, proposals.ErrNotFound):
 			refuse(w, http.StatusNotFound, "unknown_proposal")
@@ -121,7 +137,7 @@ func Proposal(db *pgxpool.Pool, keys map[string][]reqauth.Key, log *slog.Logger)
 			log.ErrorContext(ctx, "제안을 읽지 못함", "error", err)
 			refuse(w, http.StatusServiceUnavailable, "proposal_unavailable")
 		default:
-			reply(w, http.StatusOK, p)
+			reply(w, http.StatusOK, out)
 		}
 	})
 }
