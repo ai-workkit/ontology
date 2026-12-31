@@ -46,7 +46,7 @@ const (
 )
 
 // callers는 키 파일에 적을 수 있는 호출자.
-var callers = []string{"approval", "bot-runtime", "guard", "ontology-ui", "publisher"}
+var callers = []string{"approval", "bot-record", "bot-runtime", "guard", "ontology-ui", "publisher"}
 
 // workspaceID는 Slack 워크스페이스의 ID. 이름을 적으면 방의 구성원이 모두 모르는 사람이 됨.
 var workspaceID = regexp.MustCompile(`^[TE][A-Z0-9]+$`)
@@ -284,6 +284,7 @@ func routes(p pools, s settings, log *slog.Logger) (http.Handler, error) {
 	mux.Handle("POST /v1/authz/role-check", api.RoleCheck(checks, s.keys, log))
 	mux.Handle("POST /v1/authz/room-check", api.RoomCheck(authz.NewRoom(checks, s.workspace), s.keys, log))
 	mux.Handle("GET /v1/issues/{id}", api.IssueOwner(p.checks, s.set, s.keys, log))
+	mux.Handle("GET /v1/daily-counts", api.DailyCounts(p.queries, s.keys, log))
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), readyTimeout)

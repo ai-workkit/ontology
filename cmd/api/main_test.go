@@ -104,7 +104,7 @@ func setUp(t *testing.T) {
 	t.Setenv("ONTOLOGY_APPROVAL_URL", "http://127.0.0.1:1")
 	setFile(t, "ONTOLOGY_APPROVAL_KEY_FILE", keyOf("0b")+"\n")
 	setFile(t, "ONTOLOGY_BOT_KEYS_FILE", botKey(t).PublicKey)
-	setKeys(t, `{"approval": ["`+keyOf("0a")+`"], "bot-runtime": ["`+keyOf("0e")+`"], "guard": ["`+keyOf("0f")+`"], "publisher": ["`+keyOf("0f")+`"], "ontology-ui": ["`+keyOf("0c")+`", "`+keyOf("0d")+`"]}`)
+	setKeys(t, `{"approval": ["`+keyOf("0a")+`"], "bot-runtime": ["`+keyOf("0e")+`"], "bot-record": ["`+keyOf("0b")+`"], "guard": ["`+keyOf("0f")+`"], "publisher": ["`+keyOf("0f")+`"], "ontology-ui": ["`+keyOf("0c")+`", "`+keyOf("0d")+`"]}`)
 }
 
 func TestSettings(t *testing.T) {
@@ -244,6 +244,7 @@ func TestPools(t *testing.T) {
 		{"POST", "/v1/proposals/p-1/decisions", "approval", "0a", `{"kind": "signed", "at": 1}`, "queries"},
 		{"POST", "/v1/proposals/p-1/executions", "guard", "0f", `{"nonce": "0af7651916cd43dd8448eb211c80319c", "key_id": "k", "executor_version": "1", "started_at": 1, "finished_at": 1, "result": "succeeded", "reason": "readback_ok"}`, "queries"},
 		{"GET", "/v1/queries/slow-endpoints", "", "", "", "queries"},
+		{"GET", "/v1/daily-counts?day=2026-12-22", "bot-record", "0b", "", "queries"},
 		{"GET", "/readyz", "", "", "", "checks"},
 	} {
 		dialed = nil
