@@ -58,6 +58,7 @@ type branch struct {
 	name       string
 	via        []via
 	properties []string // 비면 응답에 넣지 않음
+	rank       *defs.QueryRank
 }
 
 type via struct {
@@ -410,6 +411,61 @@ func (b *builder) beforeStart(o defs.Object, w defs.QueryWindow) (string, error)
 		firstStep, table(start), b.visible("a"), at, from, b.arg(w.Hours, "int")), nil
 }
 
+// supported는 br.via[n]을 follow처럼 건너되 닿은 객체마다 떠난 객체와 링크를 함께 담는 단계를 만듦.
+func (b *builder) supported(br branch, n int) func(defs.Object, string, follow) (defs.Object, string, error) {
+	return func(at defs.Object, last string, f follow) (defs.Object, string, error) {
+		none := defs.Object{}
+		if f.Depth > 1 || f.before != nil {
+			return none, "", bad("갈래 %q: rank는 depth, before_start와 함께 쓰지 못함", br.name)
+		}
+		// 두 갈래에 함께 든 객체에서 떠나면 같은 링크를 두 번 셈
+		if slices.ContainsFunc(br.via[:n], func(v via) bool { return v.Link == f.Link }) {
+			return none, "", bad("갈래 %q: rank가 있으면 via의 링크가 서로 달라야 함: %s", br.name, f.Link)
+		}
+		link, target, err := b.target(at, f)
+		if err != nil {
+			return none, "", err
+		}
+		if err := b.step(1); err != nil {
+			return none, "", err
+		}
+		where, err := b.where(target, f.Where)
+		if err != nil {
+			return none, "", err
+		}
+		time, join := "NULL::timestamptz", ""
+		if br.rank.Latest != "" {
+			p, err := property(at, br.rank.Latest)
+			if err != nil {
+				return none, "", err
+			}
+			if p.Type != "timestamp" || p.List {
+				return none, "", bad("갈래 %q: latest의 %s는 시각이 아님", br.name, br.rank.Latest)
+			}
+			time, join = "a."+ident(br.rank.Latest), fmt.Sprintf(" JOIN %s a ON a.id = s.id AND %s", table(at), b.visible("a"))
+		}
+		near, far := sides(f.Reverse)
+		return target, b.cte(fmt.Sprintf("SELECT o.id, '%s' AS link, s.id AS origin, l.props, %s AS at, %d AS via FROM %s s JOIN %s l ON l.%s = s.id JOIN %s o ON o.id = l.%s%s WHERE %s",
+			link.Name, time, n, last, ident("link_"+link.Name), near, table(target), far, join, where)), nil
+	}
+}
+
+// ranked는 links의 객체를 닿은 링크가 많은 순서로 top개만 남김. 수가 같으면 앞에 적은 via로 닿은 쪽이 먼저임.
+func ranked(links string, top int) string {
+	const order = `count(*) DESC, min(via), id COLLATE "C"`
+	limit := ""
+	if top > 0 {
+		limit = fmt.Sprintf(" ORDER BY %s LIMIT %d", order, top)
+	}
+	return fmt.Sprintf("SELECT id, count(*) AS total, row_number() OVER (ORDER BY %s) AS rank FROM %s GROUP BY id%s", order, links, limit)
+}
+
+// supporting은 별명 r인 순위의 객체에 닿은 링크의 전체 수와 앞의 max개.
+func supporting(links string, max int) string {
+	return fmt.Sprintf(`json_build_object('total', r.total, 'links', (SELECT json_agg(json_build_object('link', e.link, 'id', e.origin, 'properties', e.props) ORDER BY e.at DESC NULLS LAST, e.via, e.origin COLLATE "C")
+	FROM (SELECT * FROM %s e WHERE e.id = r.id ORDER BY e.at DESC NULLS LAST, e.via, e.origin COLLATE "C" LIMIT %d) e))`, links, max)
+}
+
 // branched는 갈래를 적은 순서대로 만들고, 응답에 넣는 갈래의 객체와 상한을 볼 전체 수를 읽는 문장.
 // 첫 열은 전체 수이고 객체가 없거나 상한을 넘으면 나머지가 NULL인 행 하나만 나옴.
 func (b *builder) branched(start defs.Object, first string) (string, []answered, error) {
@@ -426,22 +482,32 @@ func (b *builder) branched(start defs.Object, first string) (string, []answered,
 		}
 		var here reached
 		var parts []string
-		for _, v := range br.via {
+		for i, v := range br.via {
 			from, ok := done[v.from]
 			if !ok {
 				return "", nil, bad("갈래 %q의 앞에 갈래 %q가 없음", br.name, v.from)
 			}
-			typ, last, err := b.follow(from.typ, from.last, v.follow)
+			step := b.follow
+			if br.rank != nil {
+				step = b.supported(br, i)
+			}
+			typ, last, err := step(from.typ, from.last, v.follow)
 			if err != nil {
 				return "", nil, err
 			}
 			if parts != nil && typ.Name != here.typ.Name {
 				return "", nil, bad("갈래 %q로 닿는 유형이 %s와 %s로 다름", br.name, here.typ.Name, typ.Name)
 			}
-			here, parts = reached{typ, last}, append(parts, "SELECT id FROM "+last)
+			here, parts = reached{typ, last}, append(parts, last)
 		}
-		if len(parts) > 1 {
-			here.last = b.cte(strings.Join(parts, " UNION "))
+		// 순위가 없는 갈래는 0이라 ID 순서로 나옴
+		rank, evidence, join := "0", "NULL", ""
+		if br.rank != nil {
+			links := b.cte("SELECT * FROM " + strings.Join(parts, " UNION ALL SELECT * FROM "))
+			here.last = b.cte(ranked(links, br.rank.Top))
+			rank, evidence, join = "r.rank", supporting(links, br.rank.Evidence), " JOIN "+here.last+" r ON r.id = o.id"
+		} else if len(parts) > 1 {
+			here.last = b.cte("SELECT id FROM " + strings.Join(parts, " UNION SELECT id FROM "))
 		}
 		done[br.name] = here
 		if br.properties == nil {
@@ -455,8 +521,8 @@ func (b *builder) branched(start defs.Object, first string) (string, []answered,
 		n := len(out)
 		out = append(out, answered{br.name, here.typ.Name, br.properties})
 		found = append(found, fmt.Sprintf("SELECT %d AS branch, id FROM %s", n, here.last))
-		shown = append(shown, fmt.Sprintf("SELECT f.branch, o.id, o.observed_at, %s AS stale, row_to_json((SELECT r FROM (SELECT %s) r))::text AS properties FROM found f JOIN %s o ON o.id = f.id WHERE f.branch = %d",
-			stale(here.typ), properties, table(here.typ), n))
+		shown = append(shown, fmt.Sprintf("SELECT f.branch, o.id, o.observed_at, %s AS stale, row_to_json((SELECT r FROM (SELECT %s) r))::text AS properties, %s::text AS evidence, %s AS rank FROM found f JOIN %s o ON o.id = f.id%s WHERE f.branch = %d",
+			stale(here.typ), properties, evidence, rank, table(here.typ), join, n))
 	}
 	if out == nil {
 		return "", nil, bad("응답에 넣는 갈래가 없음")
@@ -464,8 +530,8 @@ func (b *builder) branched(start defs.Object, first string) (string, []answered,
 	return fmt.Sprintf(`WITH %s,
 found AS MATERIALIZED (SELECT * FROM (%s) u LIMIT %d),
 h AS (SELECT count(*) AS total FROM found)
-SELECT h.total, p.branch, p.id, p.observed_at, p.stale, p.properties
-	FROM h LEFT JOIN (%s) p ON h.total <= %d ORDER BY p.branch, p.id COLLATE "C"`,
+SELECT h.total, p.branch, p.id, p.observed_at, p.stale, p.properties, p.evidence
+	FROM h LEFT JOIN (%s) p ON h.total <= %d ORDER BY p.branch, p.rank, p.id COLLATE "C"`,
 		strings.Join(b.with, ",\n"), strings.Join(found, " UNION ALL "), b.max+1, strings.Join(shown, "\n\tUNION ALL "), b.max), out, nil
 }
 

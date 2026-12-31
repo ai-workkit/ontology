@@ -590,6 +590,22 @@ components:
                   observed_at: {type: string, format: date-time, description: 마지막으로 출처와 맞춘 때}
                   stale: {type: [boolean, 'null'], description: 재대조 주기의 두 배보다 오래됐는지. 재대조가 다시 읽지 않는 객체는 null}
                   properties: {type: object, description: 유형의 속성 전부. 저장된 질의는 정의에 적은 것만. 값이 없거나 볼 수 없으면 null}
+                  evidence:
+                    type: object
+                    description: 정의의 갈래에 rank가 있을 때만 있음. 이 객체에 닿은 링크. 부르는 쪽에게 보이는 것만 셈
+                    required: [total, links]
+                    properties:
+                      total: {type: integer, description: 닿은 링크의 수}
+                      links:
+                        type: array
+                        description: 정의의 evidence개까지
+                        items:
+                          type: object
+                          required: [link, id, properties]
+                          properties:
+                            link: {type: string, description: 링크의 이름}
+                            id: {type: string, description: 링크가 떠난 객체의 ID}
+                            properties: {type: object, description: 링크의 속성}
             next: {type: string, description: 다음 쪽의 cursor. 마지막 쪽이면 빈 글자}
         - type: object
           required: [counts]

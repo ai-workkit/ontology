@@ -3,8 +3,11 @@
 package doc
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,11 +28,14 @@ func TestPostgres(t *testing.T) {
 		"다른_저장소":   testOtherRepo,
 		"표지":       testMarkings,
 		"오류면_그대로":  testRollback,
+		"언급":       testMentions,
+		"다른_본문":    testOtherBody,
 		"권한":       testPrivileges,
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := env{t, sync, admin}
-			e.exec("TRUNCATE obj_doc, obj_doc_history, link_doc_owned_by, link_doc_owned_by_history")
+			e.exec(`TRUNCATE obj_doc, obj_doc_history, link_doc_owned_by, link_doc_owned_by_history, link_doc_mentions, link_doc_mentions_history,
+				obj_repo, obj_service, obj_endpoint`)
 			test(e)
 		})
 	}
@@ -88,7 +94,7 @@ func (e env) query(sql string) string {
 }
 
 func (e env) run(r Repo, x Export, allowDrop bool) (Report, error) {
-	return Sync(e.Context(), e.sync, r, func() (Export, error) { return x, nil }, allowDrop)
+	return Sync(e.Context(), e.sync, r, func() (Export, error) { return x, nil }, nil, allowDrop)
 }
 
 func (e env) apply(r Repo, x Export, want Report) {
@@ -224,7 +230,7 @@ func testRollback(e env) {
 	}
 	e.want("남은 상태", everything, "")
 	broken := errors.New("읽지 못함")
-	if _, err := Sync(e.Context(), e.sync, r, func() (Export, error) { return Export{}, broken }, true); !errors.Is(err, broken) {
+	if _, err := Sync(e.Context(), e.sync, r, func() (Export, error) { return Export{}, broken }, nil, true); !errors.Is(err, broken) {
 		e.Errorf("읽기 오류: %v", err)
 	}
 }
@@ -233,4 +239,89 @@ func testPrivileges(e env) {
 	for _, sql := range []string{"DELETE FROM obj_doc", "UPDATE obj_doc SET stale = true", "INSERT INTO link_doc_mentions (from_id, to_id, source_version, observed_at) VALUES ('doc:1', 'repo:1', '1', now())"} {
 		pgtest.Denied(e.T, "ontology_sync", "BEGIN; SET LOCAL ROLE ontology_sync_doc; "+sql)
 	}
+	// 언급 추출기는 이름만 읽음
+	for _, sql := range []string{"SELECT FROM obj_repo", "SELECT FROM obj_doc", "INSERT INTO link_doc_owned_by (from_id, to_id, source_version, observed_at) VALUES ('doc:1', 'team:1', '1', now())"} {
+		pgtest.Denied(e.T, "ontology_sync", "BEGIN; SET LOCAL ROLE ontology_sync_doc_extract; "+sql)
+	}
+	pgtest.Denied(e.T, "ontology_api", "SELECT * FROM mention_targets()")
+	pgtest.Denied(e.T, "ontology_sync", "BEGIN; SET LOCAL ROLE ontology_sync_doc; SELECT * FROM mention_targets()")
+}
+
+// written은 본문을 함께 읽는 실행. bodies는 문서의 순서대로이고 source_hash를 본문에 맞춤.
+func (e env) written(x Export, want Report, bodies ...string) {
+	e.Helper()
+	x.Objects = slices.Clone(x.Objects)
+	files := map[string]string{}
+	for i, text := range bodies {
+		x.Objects[i].SourceHash = fmt.Sprintf("%x", sha256.Sum256([]byte(text)))
+		files[strings.TrimPrefix(x.Objects[i].ID, "doc:github/acme/wiki/")] = text
+	}
+	got, err := Sync(e.Context(), e.sync, repo(e.T, "acme/wiki", "public"), func() (Export, error) { return x, nil }, func(path string) ([]byte, error) {
+		text, ok := files[path]
+		if !ok {
+			return nil, &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
+		}
+		return []byte(text), nil
+	}, false)
+	if err != nil || got != want {
+		e.Errorf("결과 %+v, %v. 기대값 %+v", got, err, want)
+	}
+}
+
+const mentioned = "SELECT concat_ws(' ', from_id, to_id, props) FROM link_doc_mentions ORDER BY from_id, to_id"
+
+func (e env) targets() {
+	e.Helper()
+	e.exec(`INSERT INTO obj_repo (id, source_system, source_version, observed_at, markings, full_name, deleted_at) VALUES
+		('repo:api', 'github', '1', now(), '{repo:api}', 'acme/api', NULL), ('repo:gone', 'github', '1', now(), '{}', 'acme/gone', now()), ('repo:none', 'github', '1', now(), '{}', NULL, NULL)`)
+	e.exec("INSERT INTO obj_service (id, source_system, source_version, observed_at, markings, name) VALUES ('service:pay', 'catalog', '1', now(), '{}', 'payment-api')")
+	e.exec("INSERT INTO obj_endpoint (id, source_system, source_version, observed_at, markings, service, method, route) VALUES ('endpoint:1', 'ops_board', '1', now(), '{}', 'payment-api', 'GET', '/v1/orders/{id}')")
+}
+
+func testMentions(e env) {
+	e.targets()
+	x := example(e.T)
+	const first = "# 배포\nacme/api와 acme/gone을 고침\npayment-api의 `GET /v1/orders/{id}`\nacme/api#3\n"
+	e.written(x, Report{Changed: 2, Mentions: 3}, first, "언급이 없음")
+	want := deploy + ` endpoint:1 {"evidence_span": ["L3"]},` + deploy + ` repo:api {"evidence_span": ["L2", "L4"]},` + deploy + ` service:pay {"evidence_span": ["L3"]}`
+	e.want("언급", mentioned, want)
+
+	// 두 번 돌려도 같고 이력이 남지 않음
+	e.written(x, Report{Same: 2, Mentions: 3}, first, "언급이 없음")
+	e.want("두 번째 뒤의 언급", mentioned, want)
+	e.want("두 번째 뒤의 이력", "SELECT count(*)::text FROM link_doc_mentions_history", "0")
+
+	// 본문을 주지 않은 실행은 언급을 건드리지 않음
+	x.Objects[0].SourceHash = fmt.Sprintf("%x", sha256.Sum256([]byte(first)))
+	x.Objects[1].SourceHash = fmt.Sprintf("%x", sha256.Sum256([]byte("언급이 없음")))
+	e.apply(repo(e.T, "acme/wiki", "public"), x, Report{Same: 2})
+	e.want("본문이 없는 실행 뒤의 언급", mentioned, want)
+
+	// 문서가 그대로여도 새로 생긴 객체를 찾고, 빠진 언급은 지움
+	e.exec("UPDATE obj_repo SET deleted_at = NULL WHERE id = 'repo:gone'")
+	e.written(x, Report{Same: 2, Mentions: 4}, first, "언급이 없음")
+	e.written(x, Report{Changed: 1, Same: 1, Mentions: 1}, "acme/gone", "언급이 없음")
+	e.want("고친 본문의 언급", mentioned, deploy+` repo:gone {"evidence_span": ["L1"]}`)
+
+	// 문서가 없어지면 언급도 지움
+	x.Objects, x.Links = x.Objects[1:], []Link{}
+	e.written(x, Report{Same: 1, Deleted: 1}, "언급이 없음")
+	e.want("지워진 문서의 언급", mentioned, "")
+}
+
+// 본문이 목록과 다르거나 없으면 문서도 바꾸지 않음. 오류에 문서의 제목을 적지 않음.
+func testOtherBody(e env) {
+	x := example(e.T)
+	for name, body := range map[string]func(string) ([]byte, error){
+		"objects[0]: 본문이 source_hash와 다름": func(string) ([]byte, error) { return []byte("다른 글"), nil },
+		"objects[0]의 본문을 읽지 못함: file does not exist": func(path string) ([]byte, error) {
+			return nil, &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
+		},
+	} {
+		report, err := Sync(e.Context(), e.sync, repo(e.T, "acme/wiki", "public"), func() (Export, error) { return x, nil }, body, false)
+		if err == nil || err.Error() != name || report != (Report{}) {
+			e.Errorf("결과 %+v, %v. 기대한 오류 %s", report, err, name)
+		}
+	}
+	e.want("남은 상태", everything, "")
 }

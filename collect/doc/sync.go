@@ -22,11 +22,13 @@ var ErrRefused = errors.New("적용하지 않음")
 var version = time.Unix(0, 0)
 
 // Report는 적용한 결과.
-type Report struct{ Changed, Same, Deleted int }
+// Mentions는 언급 링크의 수. 본문을 받지 않은 실행이면 0.
+type Report struct{ Changed, Same, Deleted, Mentions int }
 
 // Sync는 저장소 하나의 문서를 read가 돌려준 목록에 맞춤. 한 트랜잭션이라 오류가 나면 아무것도 바뀌지 않음.
 // allowDrop은 사람이 내보내기를 확인한 뒤 급격한 감소를 받아들일 때 씀. 빈 목록은 그때도 거부함.
-func Sync(ctx context.Context, pool *pgxpool.Pool, repo Repo, read func() (Export, error), allowDrop bool) (Report, error) {
+// body는 저장소 안의 경로로 문서의 본문을 읽음. nil이면 언급을 맞추지 않음.
+func Sync(ctx context.Context, pool *pgxpool.Pool, repo Repo, read func() (Export, error), body func(path string) ([]byte, error), allowDrop bool) (Report, error) {
 	var report Report
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		// 잠근 뒤에 읽음. 먼저 읽은 목록을 나중에 쓰면 그 사이 지운 문서가 되살아남
@@ -69,7 +71,15 @@ func Sync(ctx context.Context, pool *pgxpool.Pool, repo Repo, read func() (Expor
 		if len(gone) > 2 && len(gone)*5 > len(stored) && !allowDrop {
 			return fmt.Errorf("%w: 문서 %d개 중 %d개가 없어짐", ErrRefused, len(stored), len(gone))
 		}
-		report, err = apply(ctx, tx, repo, export, owners, gone)
+		store := core.NewStore(tx)
+		observed, err := store.Now(ctx)
+		if err != nil {
+			return err
+		}
+		if report, err = apply(ctx, store, repo, export, owners, gone, observed); err != nil || body == nil {
+			return err
+		}
+		report.Mentions, err = writeMentions(ctx, tx, store, repo, export.Objects, gone, body, observed)
 		return err
 	})
 	if err != nil {
@@ -78,13 +88,8 @@ func Sync(ctx context.Context, pool *pgxpool.Pool, repo Repo, read func() (Expor
 	return report, nil
 }
 
-func apply(ctx context.Context, tx pgx.Tx, repo Repo, export Export, owners map[string]string, gone []string) (Report, error) {
+func apply(ctx context.Context, store *core.Store, repo Repo, export Export, owners map[string]string, gone []string, observed time.Time) (Report, error) {
 	var report Report
-	store := core.NewStore(tx)
-	observed, err := store.Now(ctx)
-	if err != nil {
-		return report, err
-	}
 	for _, d := range export.Objects {
 		team := core.LinkSet{Link: "doc_owned_by"} // 담당이 없어졌으면 저장된 링크를 지움
 		if owner := owners[d.ID]; owner != "" {

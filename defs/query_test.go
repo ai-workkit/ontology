@@ -110,6 +110,9 @@ func TestLoadQueriesRejectsBranches(t *testing.T) {
 		"글자인 depth 파라미터":   {"depth_param: hops", "depth_param: alert", "#/branches/0/via/0/depth_param: depth_param"},
 		"0부터인 depth 파라미터":  {"depth_param: hops", "depth_param: at", "#/branches/0/via/0/depth_param: depth_param"},
 		"쓰지 않는 depth 파라미터": {"depth_param: hops, ", "", "#/params/2: unused_param"},
+		"근거가 없는 순위":        {"properties: [route]", "properties: [route]\n    rank: {top: 3}", "#/branches/0/rank: schema/required"},
+		"0개만 남기는 순위":       {"properties: [route]", "properties: [route]\n    rank: {top: 0, evidence: 1}", "#/branches/0/rank/top: schema/minimum"},
+		"근거 열한 개":          {"properties: [route]", "properties: [route]\n    rank: {evidence: 11}", "#/branches/0/rank/evidence: schema/maximum"},
 		"갈래의 조건의 모르는 파라미터": {"route={alert}", "route={other}", "#/branches/0/via/0/where/0: unknown_param"},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -106,11 +106,11 @@ func TestStoredQuery(t *testing.T) {
 		"연산자가 든 값":     {path: "board-team?team==" + value, status: 400, want: `{"code":"bad_request","reason":"파라미터 team가 1~128바이트의 영문자, 숫자, ., _, -가 아님"}`},
 		"범위를 넘은 정수":    {path: "slow-endpoints?min_hours=337", status: 400, want: `{"code":"bad_request","reason":"파라미터 min_hours가 1 이상 336 이하의 정수가 아님"}`},
 		"단계 상한을 넘은 정수": {path: "impact?fingerprint=a&fired_ms=1&hops=5", status: 400, want: `{"code":"bad_request","reason":"파라미터 hops가 1 이상 4 이하의 정수가 아님"}`},
-		"갈래": {path: "impact?fingerprint=a&fired_ms=1", rows: [][]any{{2, 1, "service:a", observed, true, `{"name":"a","tier":1}`}, {2, 6, "team:a", observed, nil, `{"slug":"a"}`}}, status: 200,
+		"갈래": {path: "impact?fingerprint=a&fired_ms=1", rows: [][]any{{2, 1, "service:a", observed, true, `{"name":"a","tier":1}`, nil}, {2, 6, "team:a", observed, nil, `{"slug":"a"}`, nil}}, status: 200,
 			want: `{"objects":[{"branch":"services","type":"Service","id":"service:a","observed_at":"2026-12-25T03:00:00Z","stale":true,"properties":{"name":"a","tier":1}},` +
 				`{"branch":"teams","type":"Team","id":"team:a","observed_at":"2026-12-25T03:00:00Z","stale":null,"properties":{"slug":"a"}}],"next":""}`},
-		"갈래에 객체가 없음":    {path: "impact?fingerprint=a&fired_ms=1", rows: [][]any{{0, nil, nil, nil, nil, nil}}, status: 200, want: `{"objects":[],"next":""}`},
-		"갈래의 합이 상한을 넘음": {path: "impact?fingerprint=a&fired_ms=1", rows: [][]any{{1001, nil, nil, nil, nil, nil}}, status: 422, want: `{"code":"too_many_objects"}`},
+		"갈래에 객체가 없음":    {path: "impact?fingerprint=a&fired_ms=1", rows: [][]any{{0, nil, nil, nil, nil, nil, nil}}, status: 200, want: `{"objects":[],"next":""}`},
+		"갈래의 합이 상한을 넘음": {path: "impact?fingerprint=a&fired_ms=1", rows: [][]any{{1001, nil, nil, nil, nil, nil, nil}}, status: 422, want: `{"code":"too_many_objects"}`},
 		"읽지 못한 쿼리":      {path: "board-team?team=a;b", status: 400, want: `{"code":"bad_request","reason":"쿼리 문자열을 읽지 못함"}`},
 		"토큰이 없음":        {token: "Basic token", status: 401, want: `{"code":"unauthorized"}`},
 		"빈 토큰":          {token: "Bearer ", status: 401, want: `{"code":"unauthorized"}`},
@@ -183,6 +183,8 @@ func TestStoredDefinitions(t *testing.T) {
 			"deploys Deploy: service env version started_at finished_at result rolled_back_at; pull_requests PullRequest: number title state merged_at; " +
 			"callers Endpoint: service method route req_per_h error_rate; calling_services Service: name tier; " +
 			"teams Team: name slug oncall_schedule_ref channel_id, 1000개, 5초",
+		"owner-suggest": "source_hash -> endpoints Endpoint: service method route; services Service: name; repos Repo: full_name codeowners_sha; " +
+			"teams Team: name slug channel_id; units Unit: name kind; path_teams Team: name slug; people Person: display_name, 200개, 5초",
 	}
 	stored := newStored(t, storedDefinitions(t))
 	got := map[string]string{}
@@ -230,7 +232,7 @@ func hops(paths [][]defs.QueryStep) int {
 	return n
 }
 
-// reads는 갈래가 객체 표를 읽는 수. depth가 2 이상이면 다 건넌 뒤에, before_start가 있으면 시작 객체를 한 번 더 읽음.
+// reads는 갈래가 객체 표를 읽는 수. depth가 2 이상이면 다 건넌 뒤에, before_start가 있으면 시작 객체를, latest가 있으면 떠난 객체를 한 번 더 읽음.
 func reads(branches []branch) int {
 	n := 0
 	for _, b := range branches {
@@ -239,7 +241,7 @@ func reads(branches []branch) int {
 			if v.Depth > 1 {
 				n++
 			}
-			if v.before != nil {
+			if v.before != nil || b.rank != nil && b.rank.Latest != "" {
 				n++
 			}
 		}
@@ -314,6 +316,29 @@ func TestNewStoredRejects(t *testing.T) {
 		"시작 유형에 없는 기간": branched(func(b []defs.QueryBranch) {
 			b[1].Via[0].BeforeStart = &defs.QueryWindow{Property: "observed_at", Start: "started_at", Hours: 1}
 		}),
+		"순위와 depth": branched(func(b []defs.QueryBranch) { b[1].Rank = &defs.QueryRank{Evidence: 1} }),
+		"순위와 기간": branched(func(b []defs.QueryBranch) {
+			b[1].Via[0].Depth, b[1].Rank = 1, &defs.QueryRank{Evidence: 1}
+			b[1].Via[0].BeforeStart = &defs.QueryWindow{Property: "observed_at", Start: "fired_at", Hours: 1}
+		}),
+		"순위에 같은 링크 둘": branched(func(b []defs.QueryBranch) {
+			b[1].Via[0].Depth, b[1].Rank = 1, &defs.QueryRank{Evidence: 1}
+			b[1].Via = append(b[1].Via, b[1].Via[0])
+		}),
+		"순위의 없는 시각": branched(func(b []defs.QueryBranch) {
+			b[1].Via[0].Depth, b[1].Rank = 1, &defs.QueryRank{Evidence: 1, Latest: "nothing"}
+		}),
+		"순위의 시각이 아닌 속성": branched(func(b []defs.QueryBranch) {
+			b[1].Via[0].Depth, b[1].Rank = 1, &defs.QueryRank{Evidence: 1, Latest: "route"}
+		}),
+		"순위의 열일곱 단계": func(q *defs.Query) {
+			branched(func(b []defs.QueryBranch) { b[1].Via[0].Depth, b[1].Rank = 1, &defs.QueryRank{Evidence: 1} })(q)
+			for i := range 15 {
+				more := q.Branches[1]
+				more.Name = fmt.Sprintf("more%d", i)
+				q.Branches = append(q.Branches, more)
+			}
+		},
 		"결과로 나오지 않는 속성": func(q *defs.Query) { q.Follow = []defs.QueryStep{{Link: "pr_in"}} },
 	} {
 		t.Run(name, func(t *testing.T) {

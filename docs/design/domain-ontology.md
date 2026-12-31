@@ -158,6 +158,7 @@ traverse Doc[url=$doc] -doc_mentions-> Service -service_in_repo-> Repo
       recent: Repo <-pr_in- PullRequest[merged_at>=90d] <-authored- Person[active] | count by Person | top 3}
 ```
 
+- 저장된 질의 `owner-suggest`로 있다. 문서는 주소가 아니라 `source_hash`로 찾고, 경로 일치는 부르는 봇이 `pattern`으로 본다(`stored-queries.md` 「담당 추천」)
 - 측정: 추천을 그대로 쓴 비율은 `Outcome(kind=assignee_accepted)`로 남긴다(bot-record score `assignee_accepted`)
 
 ### 늘 느린 엔드포인트

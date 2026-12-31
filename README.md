@@ -1389,6 +1389,7 @@ DOC_EXPORT_FILE=<파일> DOC_REPO=<소유자/이름> DOC_MARKINGS=<표지> go ru
 ```
 
 - llm-wiki의 `tools/export-docs.py`가 내보낸 문서의 목록과 담당 팀에 한 번 맞추고 끝남. 표지를 정하지 않으면 실행하지 않음.
+- `DOC_ROOT`에 문서가 든 폴더를 주면 본문이 언급한 서비스, 엔드포인트, 저장소도 찾음. 담당 추천 질의 `owner-suggest`가 씀.
 - 빈 목록과 급격한 감소는 쓰지 않고 종료 코드 1로 끝남. 규칙은 `docs/design/collector-doc.md`에 있음.
 
 ```sh

@@ -53,6 +53,14 @@ type QueryBranch struct {
 	Name       string     `yaml:"name"`
 	Via        []QueryVia `yaml:"via"`
 	Properties []string   `yaml:"properties"` // 비면 지나가기만 하고 응답에 넣지 않음
+	Rank       *QueryRank `yaml:"rank"`
+}
+
+// QueryRank는 갈래의 객체를 닿은 링크가 많은 순서로 늘어놓고 그 링크를 근거로 붙임.
+type QueryRank struct {
+	Top      int    `yaml:"top"`      // 앞의 몇 개만 남김. 0이면 모두
+	Evidence int    `yaml:"evidence"` // 객체마다 응답에 넣을 링크의 수
+	Latest   string `yaml:"latest"`   // 떠난 객체의 이 시각이 늦은 링크부터 넣음. 비면 via의 순서
 }
 
 type QueryVia struct {

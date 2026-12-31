@@ -2,7 +2,8 @@
 
 - 이슈: #44. 공통 규칙은 `collector.md`, 신선도 목표는 `architecture.md` 「신선도 목표」
 - 코드: `collect/doc`, `cmd/collector/doc.go`
-- llm-wiki의 `tools/export-docs.py`가 내보낸 파일을 한 번 읽어 저장소 하나의 `Doc`과 `doc_owned_by`를 맞춤. 문서의 본문은 파일에 없고 저장하지도 않음
+- llm-wiki의 `tools/export-docs.py`가 내보낸 파일을 한 번 읽어 저장소 하나의 `Doc`과 `doc_owned_by`를 맞춤. 문서의 본문은 저장하지 않음
+- `DOC_ROOT`를 주면 본문에서 언급(`doc_mentions`)도 찾음(#34)
 
 ## 실행
 
@@ -16,6 +17,7 @@ DOC_EXPORT_FILE=docs.json DOC_REPO=acme/wiki DOC_MARKINGS=public go run ./cmd/co
 | `ONTOLOGY_DATABASE_URL` | `ontology_sync`로 접속하는 주소 |
 | `DOC_EXPORT_FILE` | 내보낸 파일의 경로 |
 | `DOC_REPO` | 문서가 든 저장소. `소유자/이름` |
+| `DOC_ROOT` | 문서가 든 체크아웃의 폴더. 비면 언급을 맞추지 않음. 아래 「언급」 |
 | `DOC_MARKINGS` | 그 저장소의 문서에 붙일 표지. 모두에게 열린 저장소는 `public`, 아니면 `repo:<node_id>`, `team:<slug>`, `security`, `data:customer`를 쉼표로 이음 |
 
 - `DOC_MARKINGS`가 비어 있으면 실행하지 않음. 비공개 저장소의 문서 제목이 모두에게 보이는 것을 막음
@@ -47,6 +49,23 @@ DOC_EXPORT_FILE=docs.json DOC_REPO=acme/wiki DOC_MARKINGS=public go run ./cmd/co
 - 파일에 없는 그 저장소의 문서는 `deleted_at`을 적음. 다시 나오면 되살아남. 다른 저장소의 문서는 건드리지 않음
 - 담당이 없어진 문서는 링크를 지움
 
+### 언급
+
+`DOC_ROOT`를 주면 문서마다 본문을 읽어 서비스, 엔드포인트, 저장소의 이름을 찾고 `doc_mentions`를 맞춤. 담당 추천(`stored-queries.md` 「담당 추천」)이 씀.
+
+| 대상 | 언급으로 보는 글 |
+|---|---|
+| `Repo` | `full_name`. 대소문자를 가리지 않음. GitHub 주소, `.git`, 저장소 안의 경로, `#번호`가 이어져도 됨 |
+| `Service` | `name`에 `-`나 `_`가 있으면 낱말로, 없으면 `` `web` ``처럼 코드 표시 안에 그것만 있을 때 |
+| `Endpoint` | `GET /v1/orders/{id}`처럼 메서드와 경로를 그대로 적은 글 |
+
+- 더 긴 이름의 일부는 언급이 아님. `acme/api-gateway`는 `acme/api`를, `/v1/orders/{id}`는 `/v1/orders`를 언급하지 않음
+- `evidence_span`은 줄 번호(`L12`) 스무 개까지. 본문의 글은 저장하지 않음. 본문은 `source_hash`로 특정됨
+- 본문의 해시가 파일의 `source_hash`와 다르면 아무것도 쓰지 않고 종료 코드 3. 내보낸 뒤에 체크아웃이 바뀐 것이라 다시 내보냄
+- 문서가 그대로여도 실행할 때마다 다시 찾음. 새로 생긴 서비스와 저장소가 반영됨
+- 이름은 DB 함수 `mention_targets()`로 읽음. 비공개 저장소의 이름도 찾지만 링크는 문서와 대상이 모두 보이는 사람에게만 보임
+- 용어집은 없어 쓰지 않음. 별명과 한글 이름은 찾지 못함
+
 ### 급격한 감소
 
 | 상황 | `-allow-drop` |
@@ -74,6 +93,11 @@ DOC_EXPORT_FILE=docs.json DOC_REPO=acme/wiki DOC_MARKINGS=public go run ./cmd/co
 | 없어진 담당의 링크를 지움 | 담당이 있을 때만 링크를 씀 | `생성_갱신_삭제` |
 | 두 번 돌려도 같음 | 쓰지 않은 것도 바뀜으로 셈 | `생성_갱신_삭제` |
 | 한 번의 실행이 한 트랜잭션 | 문서를 하나 쓸 때마다 커밋함 | `오류면_그대로` |
+| 긴 이름의 일부를 언급으로 보지 않음 | 이름의 앞이나 뒤를 보지 않음 | `TestMentions` |
+| 흔한 낱말인 서비스는 코드 표시 안에서만 | 낱말이면 받음 | `TestMentions` |
+| 본문이 목록과 같은지 봄 | 해시 비교를 지움 | `다른_본문` |
+| 지워진 문서의 언급을 지움 | 없어진 문서를 건너뜀 | `언급` |
+| 추출기는 이름만 읽음 | 함수의 실행 권한을 모두에게 줌 | `권한` |
 
 ## 한계
 

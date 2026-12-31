@@ -104,11 +104,36 @@ branches:
 | `via[].depth_param` | `depth`를 이 `int` 파라미터의 값으로 정함. `min`이 1 이상이어야 함 |
 | `via[].before_start` | 닿은 객체의 `property`가 시작 객체의 `start`와 그 `hours`시간 전 사이. 양 끝을 포함하고 어느 쪽이든 비면 들지 않음 |
 | `properties` | 응답에 넣을 속성. 없으면 지나가기만 하고 응답에 넣지 않음 |
+| `rank` | 닿은 링크가 많은 순서로 늘어놓고 그 링크를 근거로 붙임. 아래 「순위와 근거」 |
 
 - 단계의 상한은 둘. 링크 하나의 `depth`는 자유 질의와 같은 4, 정의 하나가 건너는 수의 합은 16. 넘는 정의가 있으면 API가 시작하지 않고, `depth_param`은 파라미터의 `max`로 셈
 - 단계마다 겹친 객체를 지우고 `depth`번에서 끝나므로 고리가 있어도 멈춤. 고리 위에 있으면 떠난 객체 자신도 닿은 것에 듦
-- 같은 객체가 여러 갈래에 있으면 갈래마다 한 번씩 나옴. 순서는 갈래를 적은 순서, 그 안에서는 ID 순서
+- 같은 객체가 여러 갈래에 있으면 갈래마다 한 번씩 나옴. 순서는 갈래를 적은 순서, 그 안에서는 ID 순서(`rank`가 있으면 순위)
 - `POST /v1/query`에는 없음. 자유 질의의 상한은 4단계 그대로
+
+### 순위와 근거
+
+```yaml
+  - name: people
+    via: [{from: recent, link: authored, reverse: true, where: ['active=true']}]
+    properties: [display_name]
+    rank: {top: 3, evidence: 5, latest: merged_at}
+```
+
+| 필드 | 뜻 |
+|---|---|
+| `top` | 앞의 몇 개만 남김(1~100). 뒤 갈래도 남은 것에서만 떠남. 없으면 모두 |
+| `evidence` | 객체마다 응답에 넣을 링크의 수(1~10). 필수 |
+| `latest` | 떠난 객체의 이 시각이 늦은 링크부터 넣음. 없으면 `via`를 적은 순서, 그 안에서는 ID 순서 |
+
+```json
+{"branch":"people","type":"Person","id":"person:2","properties":{"display_name":"이름"},
+ "evidence":{"total":7,"links":[{"link":"authored","id":"pr:R_1#16","properties":{}}]}}
+```
+
+- 순서는 닿은 링크의 수가 많은 쪽, 같으면 앞에 적은 `via`로 닿은 쪽, 그다음 ID
+- `total`은 이 객체에 닿은 링크의 수. 부르는 쪽에게 보이는 객체에서 온 것만 셈
+- `rank`가 있는 갈래에는 `depth`, `depth_param`, `before_start`를 쓰지 못하고 `via`의 링크가 서로 달라야 함. 같은 링크를 두 번 세지 않기 위함
 
 파라미터의 형
 
@@ -138,6 +163,7 @@ branches:
 | `board-issue-checks` | `issue`(GitHub node ID) | 그 이슈를 해결하는 열린 PR의 모든 커밋에서 돈 `CheckRun` | work-bot#15 |
 | `impact` | `fingerprint`, `fired_ms`, `hops`(1~4, 없으면 4) | 알림 하나의 앞 단계와 뒤 단계. 아래 「영향 범위」 | #35 |
 | `board-threads` | `channel`(`board-team`의 `channel_id`) | 그 방에서 최근 7일 안에 글이 올라온 `Thread`. 글의 내용은 없음 | work-bot#15 |
+| `owner-suggest` | `source_hash`(문서 파일의 SHA-256) | 문서가 언급한 것에서 찾은 담당 팀과 사람의 후보와 근거. 아래 「담당 추천」 | #34 |
 
 - `issue`는 객체 ID에서 `issue:`를 뺀 것. 프록시가 `:`를 보내지 못함
 - 업무 보드는 이슈와 팀 단위. 사람별로 묶는 질의를 두지 않고 `reporter`는 응답에 넣지 않음. `assignee`는 비었는지 보는 데 씀
@@ -179,6 +205,25 @@ branches:
 - 비어 있는 갈래가 「영향 없음」을 뜻하지 않음. 지금은 `calls`와 `service_in_repo`를 쓰는 수집기가 없어 `callers`, `calling_services`, `teams`가 늘 빔. `Service`를 쓰는 수집기도 없어 손으로 넣지 않으면 `services`와 그 뒤의 `deploys`, `pull_requests`도 빔
 - 1,000개를 넘으면 422. `hops`를 줄여 다시 부름
 - 배포의 6시간은 `domain-ontology.md` 「영향 범위 추적」의 값
+
+### 담당 추천
+
+`owner-suggest`는 문서 하나가 언급한 서비스, 엔드포인트, 저장소에서 담당 후보를 찾음. 언급은 문서 수집기가 만듦(`collector-doc.md` 「언급」).
+
+| `branch` | 객체 | 근거 |
+|---|---|---|
+| `endpoints`, `services`, `repos` | 문서가 언급한 것과, 그 엔드포인트의 서비스, 그 서비스의 저장소 | `doc_mentions`의 `evidence_span`(본문의 줄 번호), 앞 단계의 객체 |
+| `teams` | 팀 후보 셋까지. 그 저장소를 소유한 팀과 문서의 담당 팀 | CODEOWNERS의 `*` 줄에서 온 `repo_owned_by`, `doc_owned_by` |
+| `units` | 그 팀의 조직 | `member_of` |
+| `path_teams` | 그 저장소의 일부 경로를 소유한 팀 열 개까지 | CODEOWNERS 줄의 경로 `path_owned_by.pattern` |
+| `people` | 사람 후보 셋까지. 그 저장소에서 최근 90일에 병합된 PR을 많이 쓴 재직자 | 가장 최근에 병합된 PR 다섯 |
+
+- 문서는 `source_hash`로 찾음. 객체 ID와 주소에는 프록시가 보내지 못하는 `/`와 한글이 있음. 부르는 봇은 읽은 문서의 해시를 계산해 보냄. 그 뒤에 고친 문서면 빈 목록이 와 옛 내용으로 추천하지 않음
+- 내용이 같은 문서가 둘이면 함께 봄
+- `teams`의 순서는 소유한 저장소의 수. 수가 같으면 저장소를 소유한 팀이 문서의 담당 팀보다 앞
+- `path_teams`는 문서가 그 경로를 바꾸는지 보지 않음. 부르는 봇이 문서와 `pattern`을 견줌
+- PR을 쓴 사람은 코드를 최근에 만진 사람이지 담당자가 아님. 봇은 근거와 함께 후보로만 보여 줌
+- 빈 갈래가 「담당이 없음」을 뜻하지 않음. 지금은 `Service`와 `service_in_repo`를 쓰는 수집기가 없어 문서가 저장소를 바로 언급해야 `repos`가 나오고, 부르는 사람이 볼 수 없는 저장소도 빠짐
 
 ### 만들지 못한 것
 
@@ -258,10 +303,15 @@ max = 336
 | 단계 상한 | `hops`의 범위를 보지 않음 | `TestQueryBindBranches`, `TestStoredQuery` |
 | 고리 | 단계마다 겹친 객체를 지우지 않음 | `영향_범위의_고리` |
 | 배포의 기간 | `before_start`의 앞이나 뒤 경계를 뺌 | `영향_범위` |
+| 후보의 순위 | 링크의 수, 앞에 적은 `via`, `top`을 하나씩 보지 않음 | `담당_추천` |
+| 근거 | 가장 늦은 것부터 넣지 않음, 링크의 속성을 빼놓음 | `담당_추천의_사람`, `담당_추천` |
+| 순위의 거름 | 떠난 객체를 다시 읽을 때 거르지 않음 | `TestStoredDefinitions` |
+| 순위와 함께 쓰지 못하는 것 | `depth`, `before_start`, 같은 링크, 시각이 아닌 `latest`를 받음 | `TestNewStoredRejects` |
 | 정의의 검사 | 시작할 때 문장을 만들어 보지 않음, `{이름}`의 자리를 보지 않음 | `TestNewStoredRejects`, `TestLoadQueriesRejects` |
 
 ## 한계
 
+- `owner-suggest`를 실제 문서로 확인하지 않음. 고정한 자료로만 봄
 - 토큰을 취소하는 방법이 없음. 새면 만료될 때까지(길어야 24시간) 그 토큰의 `queries`를 부를 수 있음
 - 옛 형식의 GitHub node ID(`=`로 끝남)는 `issue`로 보내지 못함
 - `board-issue-checks`는 열린 PR의 지난 커밋에서 돈 점검도 돌려줌. 마지막 커밋의 것은 `head_sha`로 부르는 쪽이 고름
