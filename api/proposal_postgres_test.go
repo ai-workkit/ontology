@@ -69,6 +69,10 @@ type proposalEnv struct {
 	key   *ecdsa.PrivateKey
 	kid   string
 	send  http.Handler
+	// record는 승인과 실행의 기록을 받는 처리기
+	record http.Handler
+	// versions는 액션마다 지금 정의의 버전
+	versions map[string]string
 }
 
 func TestProposalsPostgres(t *testing.T) {
@@ -125,6 +129,15 @@ func TestProposalsPostgres(t *testing.T) {
 		"정의에_없는_제안자": testProposalProposer,
 		"예약_실행":      testProposalSchedule,
 		"못_쓰는_접속":    testProposalUnprotected,
+		"승인의_기록":     testRecordDecisions,
+		"거절의_기록":     testRecordRejection,
+		"실행의_기록":     testRecordExecution,
+		"실패한_실행":     testRecordFailure,
+		"편집_고치기":     testRecordUpdate,
+		"편집_음소거":     testRecordMute,
+		"받지_않는_실행":   testRecordRefused,
+		"편집이_실패한_실행": testRecordEditFails,
+		"정의가_바뀐_실행":  testRecordActionChanged,
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := proposalEnv{env: env{t, api, admin, authz.NewDecider(api, roles)}, gate: &gate{}, key: private.(*ecdsa.PrivateKey), kid: vectors.Keys[0].KID}
@@ -136,7 +149,7 @@ func TestProposalsPostgres(t *testing.T) {
 				UPDATE action_log_head SET seq = 0, hash = decode(repeat('00', 32), 'hex'); END $$`)
 			e.person("person:1")
 			e.exec("UPDATE obj_person SET slack_user_id = 'U1' WHERE id = 'person:1'")
-			e.object("alert", "alert:1", "{}", `{"alertname": "LoginFailures"}`)
+			e.object("alert", "alert:1", "{}", `{"rule": "LoginFailures", "severity": "ticket"}`)
 
 			mux := http.NewServeMux()
 			log := slog.New(slog.NewTextHandler(t.Output(), nil))
@@ -157,6 +170,15 @@ func TestProposalsPostgres(t *testing.T) {
 				t.Fatal(err)
 			}
 			e.send = SubmitProposal(submitter, log)
+			records := http.NewServeMux()
+			recorder := proposals.NewRecorder(api, set, actions)
+			records.Handle("POST /v1/proposals/{id}/decisions", Decide(recorder, recordKeys(t), log))
+			records.Handle("POST /v1/proposals/{id}/executions", Execute(recorder, recordKeys(t), log))
+			e.record = records
+			e.versions = map[string]string{}
+			for id, action := range actions {
+				e.versions[id] = action.Version
+			}
 			test(e)
 			e.verifyLog()
 		})

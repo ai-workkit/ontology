@@ -1,11 +1,13 @@
 # 제안 API
 
-봇이 낸 변경 제안을 받아 정의에 맞는지 보고, 기록하고, 승인 게이트(bot-approval)에 접수시킴. 형식은 `api/openapi.yaml`, 코드는 `proposals/`와 `api/proposal.go`.
+봇이 낸 변경 제안을 받아 정의에 맞는지 보고, 기록하고, 승인 게이트(bot-approval)에 접수시킴. 승인과 실행의 결과도 받아 기록함. 형식은 `api/openapi.yaml`, 코드는 `proposals/`, `api/proposal.go`, `api/record.go`.
 
 | 경로 | 부르는 쪽 | 하는 일 |
 |---|---|---|
 | `POST /v1/proposals` | `propose` 범위의 봇 토큰(wltoken.v1) | 제안을 기록하고 접수시킴. 승인 카드를 돌려줌 |
 | `GET /v1/proposals/{id}` | `approval`의 서명 | 승인할 내용. 형식은 bot-approval `docs/gate-api.md` 「제안 API 응답 형식」 |
+| `POST /v1/proposals/{id}/decisions` | `approval`의 서명 | 승인 게이트의 결정 하나를 기록함 |
+| `POST /v1/proposals/{id}/executions` | `guard`나 `publisher`의 서명 | 실행 결과를 기록하고 정의의 `ontology_edits`를 적용함 |
 
 사람이 내는 제안은 받지 않음. 화면(#37)이 생길 때 정함.
 
@@ -61,6 +63,44 @@
 - `pending`과 `approved`만 돌려줌. 거부되거나 끝난 제안은 404라 승인할 수 없음
 - 비공개 표지가 붙은 제안도 돌려줌. 승인자가 볼 카드는 게이트가 만들고, 누가 승인할 수 있는지는 `role-check`가 봄
 
+## 승인 기록
+
+승인 게이트가 일어난 일마다 하나씩 보냄. `kind`는 bot-approval `approval.EventKind`와 같은 이름.
+
+| `kind` | 더하는 기록 | 제안의 상태 |
+|---|---|---|
+| `approval` | `Approval`(`approve`)과 `approval_of` | 그대로 |
+| `signed` | 사건 `approved` | `approved` |
+| `rejected` | `Approval`(`reject`)과 `approval_of`, 사건 `rejected` | `rejected` |
+| `failed` | 사건 `failed`와 `refusal`(`sign_failed` 등) | `failed` |
+
+- 승인자는 `person:<id>`나 정책 승인의 `policy:<액션>@<버전>`. 사람이면 클릭할 때 확인한 `role`이 필수
+- 승인 수가 찼는지, 승인자가 자격이 있는지는 다시 보지 않음. 판단은 게이트가 함
+- 순서가 바뀌어 와도 받음. 끝난 상태는 뒤에 온 사건이 바꾸지 않음(`object-store.md` 「액션 기록의 연쇄」)
+- 접수 때 거부한 제안의 결정은 409
+- 클릭이 거부된 일(`self_approval` 등)은 제안의 상태를 바꾸지 않아 받지 않음. bot-record에 남음
+
+## 실행 기록
+
+실행기가 readback까지 끝낸 뒤 한 번 보냄. 서명한 호출자가 정의의 `executor`와 같아야 함.
+
+- `result`, `reason`, `external_ref`는 bot-guard `docs/design/tasks/bg-5.md`의 판정과 같은 값
+- `readback_ok`는 `reason`이 `readback_ok`일 때만 참. 사람이 확정한 성공(`human`)은 거짓
+- `result`는 `succeeded`나 `failed`. bot-guard의 `unknown`은 확정된 뒤에 보냄. 그때까지 제안은 `approved`로 남음
+- `Execution`의 ID는 `execution:<nonce>`. 승인 문서 하나는 한 번만 실행되므로 다시 보낸 결과는 더하지 않고, 같은 nonce의 다른 결과는 409 `execution_conflict`
+- 서명했다는 사건보다 먼저 올 수 있어 `pending`인 제안의 결과도 받음
+- 이미 끝난 제안의 결과는 409 `proposal_closed`
+
+성공이면 같은 트랜잭션에서 `ontology_edits`를 적은 순서로 적용함. 규칙은 `tasks/on-action-schema.md` 「온톨로지 편집」.
+
+- 만든 객체는 제안의 표지를 물려받음. `IpBlock`만 늘 `security`(`architecture.md` 「표지」). 제안의 표지를 붙이면 차단 목록을 대조하는 `svc:reconcile-ops`가 읽지 못함
+- 편집이 하나라도 실패하면 실행도 기록하지 않고 503. 같은 결과를 다시 보내면 됨
+- 제안한 때의 정의와 지금 정의의 버전이 다르면 409 `action_changed`. 무엇을 편집할지 알 수 없어 기록하지 않음. 정의를 바꾸는 배포는 그 액션의 끝나지 않은 제안이 없을 때 함
+
+## 다시 보내기(승인과 실행)
+
+- 503과 연결 실패는 같은 내용을 다시 보냄. 409와 400은 다시 보내도 같음
+
 ## 액션 설정
 
 정의의 `config.<이름>`이 가리키는 값. `ONTOLOGY_ACTION_CONFIG_FILE`에 둠. bot-guard의 `exec.lists`, `exec.windows`와 같은 값이어야 함. 다르면 제안을 통과한 액션이 실행에서 거부됨.
@@ -82,5 +122,8 @@
 - 서명 단계의 검증은 아직 돌지 않음. `action-types.md`는 서명 직전에 규칙을 다시 보라고 하지만 게이트에는 규칙을 부르는 코드가 없음
 - `bound_sha`가 있는 제안은 게이트가 `bound_sha_unsupported`로 거부함. `post_review_comment`는 게이트가 지원할 때까지 접수되지 않음
 - 첨부의 내용을 승인자와 실행기에 넘기는 길이 없음. 승인 문서에는 해시만 있음
+- bot-approval과 bot-guard에는 아직 결정과 실행 결과를 보내는 코드가 없음. 형식은 이 문서가 처음 정한 것임. 보내기 전까지 제안은 `pending`으로 남고 `IpBlock`과 `Mute`가 만들어지지 않음
+- 실행기가 실행 전에 거부한 일(만료, 커밋 불일치)은 받지 않음. 제안은 `approved`로 남아 대상의 상한에 듦
+- 사람이 확정한 성공에도 `ontology_edits`를 그대로 적용하므로 `block_ip`가 만드는 `IpBlock.readback_ok`는 참임. 되읽은 것인지는 `Execution.readback_ok`로 봄
 - `reason`에 적은 글은 표지로 가리지 않음. 근거에 적지 않은 객체의 내용을 봇이 이유에 옮기면 제안을 볼 수 있는 사람이 모두 봄
 - `sensitive_params`를 쓰는 정의가 있으면 시작하지 않음. 해시만 남기면 게이트가 카드를 만들 수 없음

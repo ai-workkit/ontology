@@ -1259,7 +1259,7 @@ $ bin/ontology -d <저널> check
   - `collect/access`: 접근 목록의 교체와 만료, 실패했을 때 그대로 두는지, 예약을 실제 Temporal 서버에서 확인함.
   - `authz`: 표지가 빠진 비공개 객체의 거부와 사람이 통과하는 표지를 DB 함수로 확인함. 행 보안이 주체마다 통과한 표지의 객체만 보여 주는지, 요청 사이에 주체가 남지 않는지는 `ontology_api`와 `ontology_analyst`로 직접 질의해 확인함. 방 구성원 모두가 볼 수 있는지의 판정을 구성원마다 읽은 결과와 견줌. 봇은 요청자와 봇 정의의 범위에 모두 드는 객체만 읽는지를 봄.
   - `worm`: 같은 DB의 연쇄를 SeaweedFS에 내보내고 지우기를 시도하고 복원함. 저장소를 컨테이너로 띄우므로 Docker가 필요함.
-  - `api`: 질의의 조건, 링크, 쪽 나눔, 상한 셋을 `ontology_api`로 접속한 처리기로 확인함. 숨은 객체를 넣기 전과 뒤의 응답이 같은지도 봄. 제안은 시험 키로 서명한 봇 토큰과 제안을 되읽는 가짜 승인 게이트로 접수, 거부의 기록, 상한, 겹친 요청, 재전송을 확인함.
+  - `api`: 질의의 조건, 링크, 쪽 나눔, 상한 셋을 `ontology_api`로 접속한 처리기로 확인함. 숨은 객체를 넣기 전과 뒤의 응답이 같은지도 봄. 제안은 시험 키로 서명한 봇 토큰과 제안을 되읽는 가짜 승인 게이트로 접수, 거부의 기록, 상한, 겹친 요청, 재전송을 확인함. 실행 기록은 `ontology_edits`가 만든 객체와 링크까지 봄.
   - `retention`: 월 파티션과 보관 기간의 경계, 지워진 객체의 정리, Temporal 예약을 확인함. Temporal 개발 서버는 테스트가 내려받아 띄움.
 - `deploy-sql`(`.github/workflows/deploy-sql.yml`)은 매일 `tools/deploysql/check.sh`를 실행함. 통합 테스트가 고정한 커밋(`internal/pgtest/pgtest.go`의 `botDeploy`) 뒤에 bot-deploy main의 `sql/`이 바뀌었으면 실패함. 실패하면 고정 커밋을 올림.
 - `compat`(`.github/workflows/compat.yml`)은 이전 버전의 DB 테스트를 지금 `migrations/`를 적용한 DB에서 실행함(`tools/compat/run.sh`). 이전 버전을 고르는 규칙은 `docs/design/compat-ci.md`에 있음.
@@ -1315,7 +1315,7 @@ export ONTOLOGY_APPROVAL_KEY_FILE=<승인 게이트를 부를 키 파일>
 go run ./cmd/api
 ```
 
-- 경로는 `POST /v1/query`(객체 집합 질의), `GET /v1/issues/{id}`(이슈의 저장소), `POST /v1/authz/role-check`(역할 확인), `POST /v1/authz/room-check`(방 구성원의 열람 확인), `POST /v1/proposals`(봇의 제안), `GET /v1/proposals/{id}`(승인할 내용), `GET /healthz`, `GET /readyz`.
+- 경로는 `POST /v1/query`(객체 집합 질의), `GET /v1/issues/{id}`(이슈의 저장소), `POST /v1/authz/role-check`(역할 확인), `POST /v1/authz/room-check`(방 구성원의 열람 확인), `POST /v1/proposals`(봇의 제안), `GET /v1/proposals/{id}`(승인할 내용), `POST /v1/proposals/{id}/decisions`(승인 기록), `POST /v1/proposals/{id}/executions`(실행 기록), `GET /healthz`, `GET /readyz`.
 - 정의는 지금 폴더의 `types/`, `links/`, `actions/`, `schema/`에서 읽음. 다른 폴더면 `ONTOLOGY_DEFINITIONS_DIR`에 적음.
 - 요청과 응답의 형식은 `api/openapi.yaml`, 조건의 문법과 상한, 키 파일의 모양은 `docs/design/query.md`에 있음.
 - 제안을 판정하고 승인 게이트에 접수시키는 규칙과 액션 설정 파일의 모양은 `docs/design/proposals.md`에 있음.

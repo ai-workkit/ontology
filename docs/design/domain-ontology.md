@@ -71,7 +71,7 @@ ai-workkit이 다루는 업무 대상을 객체 유형과 링크 유형으로 �
 | `BotRun` | `trace_id`, `bot`, `trigger`, `task_key`, `execution_status`, `model`, `prompt_version`, `cost_usd`, `latency_ms`, `verified`, `unverified` | bot-record span(OTel Collector → 온톨로지 수집기), software-factory 저널 | 1분 / 하루(대사와 같은 창) | `source:botrun` |
 | `Proposal` | `action_type`, `action_type_version`, `params`, `param_order`, `target_ref`, `attachments`, `reason`, `bound_sha`, `run`(`BotRun`), `requested_by`(봇 또는 사람), `on_behalf_of`, `status`, `traceparent`, `expires_at`, `evidence_refs` | 액션 제안(온톨로지 API) | 즉시 / 하루 | `action` |
 | `Approval` | `proposal`, `approver`, `decision`(`approve`, `reject`), `decided_at`, `role_at_decision` | bot-approval 이벤트 | 즉시 / 하루 | `action` |
-| `Execution` | `proposal`, `envelope_nonce`, `executor_version`, `started_at`, `result`, `readback_ok`, `external_ref` | bot-guard 실행 기록 | 즉시 / 하루 | `action` |
+| `Execution` | `proposal`, `envelope_nonce`, `key_id`, `executor_version`, `started_at`, `result`, `readback_ok`, `external_ref` | bot-guard 실행 기록 | 즉시 / 하루 | `action` |
 | `Outcome` | `subject`(Proposal 또는 Finding), `kind`, `value`, `decided_by`(`human`, `rule`), `decided_at` | 재채점 작업, 사람 라벨 액션 | 하루 | `action` |
 
 - `Outcome`이 Palantir의 액션 기록과 우리 구성이 갈라지는 자리다. 결정 기록에 더해 「그 결정이 나중에 맞았는지」를 사람의 결과로 붙인다(mapping.md 「다르게 할 것」)

@@ -8,7 +8,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -91,7 +90,7 @@ func (s *Submitter) Submit(ctx context.Context, token, traceparent string, r Req
 		if err := authz.SeeAll(ctx, tx); err != nil {
 			return err
 		}
-		return refuse(ctx, tx, receipt, s.now())
+		return event(ctx, tx, receipt.ProposalID, "refused", receipt.Refusal, recorder, s.now())
 	})
 }
 
@@ -170,18 +169,17 @@ func (s *Submitter) record(ctx context.Context, tx pgx.Tx, subject authz.Subject
 		claims.Subject, person, traceparent, time.Unix(receipt.ExpiresAt, 0), append([]string{}, d.evidence...)); err != nil {
 		return Receipt{}, err
 	}
-	links := map[string]string{"proposed_in": run}
-	if !action.Target.Creates && s.set.TypeOf(d.target) == action.Target.ObjectType {
-		links["proposal_targets"] = d.target
+	if err := link(ctx, tx, "proposed_in", idPrefix+id, run, now); err != nil {
+		return Receipt{}, err
 	}
-	for _, link := range slices.Sorted(maps.Keys(links)) {
-		if _, err := tx.Exec(ctx, "INSERT INTO link_"+link+" (from_id, to_id, source_version, observed_at) VALUES ($1, $2, $3, $4)", idPrefix+id, links[link], version, now); err != nil {
+	if !action.Target.Creates && s.set.TypeOf(d.target) == action.Target.ObjectType {
+		if err := link(ctx, tx, "proposal_targets", idPrefix+id, d.target, now); err != nil {
 			return Receipt{}, err
 		}
 	}
 	if refusal != nil {
 		receipt.Status, receipt.Refusal, receipt.Reason = "refused", refusal.Code, refusal.Message
-		return receipt, refuse(ctx, tx, receipt, now)
+		return receipt, event(ctx, tx, id, "refused", receipt.Refusal, recorder, now)
 	}
 	return receipt, nil
 }
@@ -258,12 +256,6 @@ func (s *Submitter) judge(ctx context.Context, tx pgx.Tx, d draft, in rules.Inpu
 		return "", &rules.Refusal{Code: "limit:per_day", Message: "24시간의 제안 상한에 닿음"}, nil
 	}
 	return bound, nil, nil
-}
-
-func refuse(ctx context.Context, tx pgx.Tx, r Receipt, now time.Time) error {
-	_, err := tx.Exec(ctx, "INSERT INTO proposal_event (id, proposal, status, refusal, actor, occurred_at) VALUES ($1, $2, 'refused', $3, $4, $5) ON CONFLICT DO NOTHING",
-		"proposal_event:"+r.ProposalID+":refused", idPrefix+r.ProposalID, r.Refusal, recorder, now)
-	return err
 }
 
 // Proposal은 승인 게이트가 읽는 제안. 형식은 bot-approval의 docs/gate-api.md 「제안 API 응답 형식」.
