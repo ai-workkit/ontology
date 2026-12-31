@@ -1241,7 +1241,7 @@ $ bin/ontology -d <저널> check
   - `go run ./cmd/migrate-gen -check -base HEAD^1`: 정의 차이의 SQL이 `migrations/`의 새 파일에 있는지 확인함.
   - `go test ./...`
   - `go run . lint actions`: `actions/`의 액션 유형 정의를 검사함.
-- 다른 작업(`migrate`)은 Postgres 18에서 `go test -p 1 -tags integration ./migrate/... ./store/... ./actionlog/... ./collect/... ./cmd/collector/... ./worm/... ./authz/... ./retention/... ./api/...`를 실행함.
+- 다른 작업(`migrate`)은 Postgres 18에서 `go test -p 1 -tags integration ./migrate/... ./store/... ./actionlog/... ./collect/... ./cmd/collector/... ./worm/... ./authz/... ./retention/... ./api/... ./rules/...`를 실행함.
   - 서버는 TLS를 켜야 함. `bot-migrate`가 `PGSSLMODE=verify-full`만 받아서 `tools/postgres-tls.sh <컨테이너> <폴더>`로 시험용 인증서를 켜고 `PGHOST=127.0.0.1`, `PGPORT`, `PGSSLMODE=verify-full`, `PGSSLROOTCERT=<폴더>/server.crt`를 줌. 로컬에서도 같음.
   - `-p 1`: `store`, `actionlog`, `collect`의 패키지들, `cmd/collector`, `worm`, `authz`, `retention`, `api`가 같은 서버에 같은 이름의 DB와 역할을 만들어 패키지를 하나씩 실행함.
   - `migrate`: 생성한 SQL을 bot-deploy의 `bot-migrate`로 배포 셋에 나눠 적용함.
@@ -1388,7 +1388,8 @@ go run ./cmd/retention worker   # 매일 18:00 UTC의 Temporal 예약을 만들�
   - CI의 마지막 단계가 `go run . lint actions`임. bot-guard의 핸들러와 봇 정의가 아직 일부만 있어 대조하지 않음.
   - `defs/actions_test.go`가 액션마다 버전 해시를 고정함. 정의 파일을 고치면 그 값도 함께 고침.
 - 검증 규칙 함수의 Go 구현은 `rules/`, 판정 사례는 `testdata/rules/vectors.json`에 있음.
-  - 지금 구현한 규칙은 `mute_of_alert`, `review_of_pr` 둘임. 나머지와 이 함수를 부르는 제안 API는 이슈 #31에서 더함.
+  - 등록한 규칙 22개를 모두 구현함. `check_run_passed`는 견줄 digest가 `CheckRun`에 없어 늘 거부하므로 `promote_deploy`는 제안할 수 없음.
+  - 같은 사례를 메모리의 저장소와 Postgres에서 모두 실행함. 이 함수를 부르는 제안 API는 이슈 #31에서 더함.
 
 ```sh
 go run . lint actions -handlers <파일> -bots <폴더>

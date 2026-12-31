@@ -259,10 +259,10 @@ var ruleReads = map[string][]string{
 	"no_active_overlap":        {"IpBlock", "IpBlock.cidr", "IpBlock.removed_at"},
 	"pr_of_run":                {"BotRun", "run_on"},
 	"head_sha_current":         {"PullRequest.head_sha"},
-	"attachment_paths_changed": {"PullRequest.changed_paths_ref"},
-	"once_per_run":             {"Proposal", "proposed_in", "proposal_targets"},
-	"no_open_duplicate":        {"Issue", "Issue.status_category", "Proposal", "Proposal.params", "Proposal.status"},
-	"check_run_passed":         {"CheckRun.head_sha", "CheckRun.conclusion", "CheckRun.completed_at"},
+	"attachment_paths_changed": {"PullRequest.changed_paths"},
+	"once_per_run":             {"Proposal", "Proposal.run", "Proposal.target_ref"},
+	"no_open_duplicate": {"Issue", "Issue.key", "Issue.status_category", "Proposal", "Proposal.params", "Proposal.status",
+		"Proposal.expires_at", "Execution", "Execution.proposal", "Execution.external_ref"},
 	"digest_running": {"Deploy", "deploy_of", "Deploy.env", "Deploy.image_digest", "Deploy.result",
 		"Deploy.finished_at", "Deploy.rolled_back_at"},
 	"digest_deployed_before": {"Deploy", "deploy_of", "Deploy.env", "Deploy.image_digest", "Deploy.result"},
@@ -282,6 +282,9 @@ var ruleReads = map[string][]string{
 func RuleNames() []string {
 	return sortedKeys(rules)
 }
+
+// RuleReads는 규칙이 파라미터 밖에서 읽는 정의. 규칙의 구현과 견주는 데 씀.
+func RuleReads(rule string) []string { return slices.Clone(ruleReads[rule]) }
 
 // LoadActions는 actions/의 정의를 읽고 set의 유형·링크와 맞춰 봄. 키는 액션 id.
 // 정의가 잘못됐으면 nil과 Problems를 돌려줌.

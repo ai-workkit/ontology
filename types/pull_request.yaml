@@ -17,4 +17,5 @@ properties:
   merged_at: {type: timestamp, writer: source:github}
   closed_at: {type: timestamp, writer: source:github}
   changed_paths_ref: {type: string, writer: source:github}
+  changed_paths: {type: string, list: true, description: 바뀐 파일의 경로. 이름을 바꾼 파일은 새 경로. 목록을 읽지 못했으면 빔, writer: source:github}
   labels: {type: string, list: true, writer: source:github}

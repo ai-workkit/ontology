@@ -8,7 +8,7 @@
 |---|---|
 | `migrations/0001_objects.sql` | `migrate-gen`이 만든 객체 표 24개와 링크 표 29개. 손으로 더한 문장 없음 |
 | `migrations/0002_history.sql` | 이력 트리거 함수 `keep_history()`와 이력을 붙이는 함수 `attach_history()` |
-| `migrations/0003_grants.sql`, `0005_grants.sql`, `0011_grants.sql`, `0014_grants.sql`, `0016_grants.sql`, `0020_grants.sql` | 그때의 `sql/grants.sql` |
+| `migrations/0003_grants.sql`, `0005_grants.sql`, `0011_grants.sql`, `0014_grants.sql`, `0016_grants.sql`, `0020_grants.sql`, `0023_grants.sql` | 그때의 `sql/grants.sql` |
 | `migrations/0004_action_log.sql` | 상태 바뀜(`proposal_event`)과 해시 연쇄의 표, 트리거, 지우는 함수. 아래 「액션 기록의 연쇄」 |
 | `migrations/0006_person_lookup.sql` | GitHub 로그인으로 `Person`의 ID만 찾는 함수. `ontology_sync_github`만 실행함 |
 | `migrations/0007_pseudonymize_person.sql` | 퇴사자의 이름과 도구 ID를 행과 이력에서 지우는 함수. `collector-idp.md` |
@@ -21,6 +21,7 @@
 | `migrations/0017_people_by_slack.sql` | Slack 사용자 ID로 `Person`의 ID만 찾는 함수. `ontology_api`만 실행함. `authz.md` |
 | `migrations/0018_bot_subjects.sql` | 봇의 주체. 팀의 표지, 요청자의 계정으로 `Person`을 찾는 함수에 Slack을 더함. `authz.md` 「봇이 읽을 때」 |
 | `migrations/0019_query.sql` | 이슈의 소유 팀을 찾는 함수 `issue_owner()`와 `obj_commit (committed_at)`의 인덱스. `query.md` |
+| `migrations/0022_rule_reads.sql` | 검증 규칙이 읽는 속성 `Proposal.run`, `Proposal.target_ref`, `PullRequest.changed_paths`와 모든 표지를 통과하는 주체 `svc:proposals`. `authz.md` 「제안을 판정할 때」. 열 이름을 `target`으로 하면 `erase_action(target)`의 인자와 겹쳐 지우기가 실패함 |
 | `sql/grants.sql` | 지금 정의의 권한과 행 보안의 정책 전체. PR에서 권한의 차이를 읽는 자리 |
 | `store/objects.go`, `cmd/grants-gen` | 정의에서 `sql/grants.sql`을 만듦 |
 | `actionlog/`, `cmd/action-log` | 연쇄를 검사하는 패키지와 명령 |

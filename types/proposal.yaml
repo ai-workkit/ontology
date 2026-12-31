@@ -9,8 +9,10 @@ properties:
   action_type: {type: string, writer: action}
   action_type_version: {type: string, writer: action}
   params: {type: json, writer: action}
+  target_ref: {type: string, description: 대상 파라미터의 값. 이미 있는 객체면 그 ID, writer: action}
   reason: {type: string, writer: action}
   bound_sha: {type: string, writer: action}
+  run: {type: string, description: 제안한 실행의 BotRun ID. 사람의 제안이면 빔, writer: action}
   requested_by: {type: string, writer: action}
   on_behalf_of: {type: string, writer: action}
   status: {type: string, writer: action}

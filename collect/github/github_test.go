@@ -210,6 +210,12 @@ func TestFetch(t *testing.T) {
 				"author": "octocat", "base": "main", "head_sha": head, "merge_sha": "aa1a6ac4fc166ef904f112e64784566df6a932fe",
 				"merged_at": ptr(at("2026-12-23T16:32:31Z")), "closed_at": ptr(at("2026-12-23T16:32:31Z")), "labels": []string{},
 				"changed_paths_ref": "https://api.github.com/repos/ai-workkit/ontology/pulls/74/files",
+				"changed_paths": []string{
+					".github/workflows/ci.yml", "README.md", "cmd/collector/main.go", "cmd/collector/main_test.go", "collect/core/inbox.go",
+					"collect/core/postgres_test.go", "collect/core/source.go", "collect/core/store.go", "collect/core/workflow.go",
+					"collect/core/workflow_test.go", "docs/design/architecture.md", "docs/design/collector.md", "docs/design/tasks/on-schema.md",
+					"go.mod", "go.sum", "internal/pgtest/pgtest.go",
+				},
 			},
 			Links: []core.LinkSet{
 				{Link: "authored", Incoming: true, Ends: ends("person:1")},
@@ -291,10 +297,19 @@ func TestFetch(t *testing.T) {
 			s.Markings = []string{"repo:" + ontologyRepo}
 		})},
 		"커밋이 두 쪽인 PR": {prRef, []string{
-			recorded("pull", `"hasNextPage":false`, `"hasNextPage":true`),
+			recorded("pull", `"hasNextPage":false,"endCursor":"MQ"`, `"hasNextPage":true,"endCursor":"MQ"`),
 			recorded("pull", head+`"}}],`, strings.Repeat("a", 40)+`"}}],`, `"title":"`, `"title":"두 번째 쪽 `),
 		}, pull(func(s *core.Snapshot) {
 			s.Links[2].Ends = ends("commit:"+ontologyRepo+"@"+head, "commit:"+ontologyRepo+"@"+strings.Repeat("a", 40))
+		})},
+		"파일이 두 쪽인 PR": {prRef, []string{
+			recorded("pull", `"hasNextPage":false,"endCursor":"MTY"`, `"hasNextPage":true,"endCursor":"MTY"`),
+			reply(200, "", `{"data":{"node":{"pullRequest":{"headRefOid":"`+head+`","files":{"nodes":[{"path":"tools/a.sh"}],"pageInfo":{"hasNextPage":false,"endCursor":"MTc"}}}}}}`),
+		}, pull(func(s *core.Snapshot) {
+			s.Properties["changed_paths"] = append(s.Properties["changed_paths"].([]string), "tools/a.sh")
+		})},
+		"파일 목록이 없는 PR": {prRef, []string{recorded("pull", `"files":{`, `"files":null,"other":{`)}, pull(func(s *core.Snapshot) {
+			s.Properties["changed_paths"] = nil
 		})},
 		"열린 PR": {prRef, []string{recorded("pull", "MERGED", "OPEN", `"2026-12-23T16:32:31Z"`, "null", `{"oid":"aa1a6ac4fc166ef904f112e64784566df6a932fe"}`, "null", `{"__typename":"User","login":"octocat"}`, "null")},
 			pull(func(s *core.Snapshot) {
@@ -341,6 +356,16 @@ func show(t *testing.T, v any) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+// 두 쪽 사이에 push가 있으면 목록이 어느 head의 것도 아님. 오류로 끝내 처음부터 다시 읽게 함.
+func TestFetch_HeadMovedBetweenPages(t *testing.T) {
+	_, err := fetch(t, "PullRequest pr:"+ontologyRepo+"#74",
+		recorded("pull", `"hasNextPage":false,"endCursor":"MTY"`, `"hasNextPage":true,"endCursor":"MTY"`),
+		reply(200, "", `{"data":{"node":{"pullRequest":{"headRefOid":"`+strings.Repeat("a", 40)+`","files":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}}`))
+	if err == nil || errors.Is(err, core.ErrInvalid) || errors.Is(err, core.ErrGone) {
+		t.Errorf("오류 %v, 원함 다시 시도할 오류", err)
+	}
 }
 
 func TestFetch_BotAuthor(t *testing.T) {

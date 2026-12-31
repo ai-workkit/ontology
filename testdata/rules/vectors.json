@@ -209,5 +209,1516 @@
       {"link": "proposal_targets", "from": "proposal:2", "to": "pr:a#1"}
     ],
     "pass": true
+  },
+  {
+    "name": "공인 IPv4",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private", "reserved", "loopback", "link_local"]},
+    "params": {"cidr": "198.51.100.7/32"},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "공인 IPv6",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private", "reserved", "loopback", "link_local"]},
+    "params": {"cidr": "2001:db8::/48"},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "사설 대역",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private", "reserved", "loopback", "link_local"]},
+    "params": {"cidr": "10.1.0.0/24"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "사설 대역을 품은 넓은 대역",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private", "reserved", "loopback", "link_local"]},
+    "params": {"cidr": "0.0.0.0/0"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "IPv6 루프백",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private", "reserved", "loopback", "link_local"]},
+    "params": {"cidr": "::1/128"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "링크 로컬",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private", "reserved", "loopback", "link_local"]},
+    "params": {"cidr": "169.254.169.254/32"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "멀티캐스트",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private", "reserved", "loopback", "link_local"]},
+    "params": {"cidr": "224.0.0.0/24"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "IPv4를 담은 IPv6",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private", "reserved", "loopback", "link_local"]},
+    "params": {"cidr": "::ffff:198.51.100.0/120"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "6to4",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["private", "reserved", "loopback", "link_local"]},
+    "params": {"cidr": "2002:c633:6400::/48"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "적지 않은 범위는 보지 않음",
+    "rule": "cidr_not_in",
+    "args": {"param": "cidr", "ranges": ["loopback"]},
+    "params": {"cidr": "10.1.0.0/24"},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "IPv4 최소 길이",
+    "rule": "cidr_prefix_min",
+    "args": {"param": "cidr", "v4": 24, "v6": 48},
+    "params": {"cidr": "198.51.100.0/24"},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "IPv4가 한 비트 넓음",
+    "rule": "cidr_prefix_min",
+    "args": {"param": "cidr", "v4": 24, "v6": 48},
+    "params": {"cidr": "198.51.100.0/23"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "IPv6 최소 길이",
+    "rule": "cidr_prefix_min",
+    "args": {"param": "cidr", "v4": 24, "v6": 48},
+    "params": {"cidr": "2001:db8::/48"},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "IPv6가 한 비트 넓음",
+    "rule": "cidr_prefix_min",
+    "args": {"param": "cidr", "v4": 24, "v6": 48},
+    "params": {"cidr": "2001:db8::/47"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "목록 밖",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "198.51.100.0/24"},
+    "config": {"lists": {"never_block": ["203.0.113.0/24", "2001:db8::/32"]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "목록 안의 주소",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "203.0.113.9/32"},
+    "config": {"lists": {"never_block": ["203.0.113.0/24", "2001:db8::/32"]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "목록을 품은 대역",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "203.0.0.0/16"},
+    "config": {"lists": {"never_block": ["203.0.113.0/24", "2001:db8::/32"]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "목록 안의 IPv6",
+    "rule": "cidr_disjoint",
+    "args": {"param": "cidr", "config": "config.never_block"},
+    "params": {"cidr": "2001:db8:1::/48"},
+    "config": {"lists": {"never_block": ["203.0.113.0/24", "2001:db8::/32"]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "목록에 있음",
+    "rule": "in_config",
+    "args": {"param": "container", "config": "config.issue_containers"},
+    "params": {"container": "example-org/a"},
+    "config": {"lists": {"issue_containers": ["example-org/a"]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "목록에 없음",
+    "rule": "in_config",
+    "args": {"param": "container", "config": "config.issue_containers"},
+    "params": {"container": "example-org/b"},
+    "config": {"lists": {"issue_containers": ["example-org/a"]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "앞부분만 같음",
+    "rule": "in_config",
+    "args": {"param": "container", "config": "config.issue_containers"},
+    "params": {"container": "example-org/a2"},
+    "config": {"lists": {"issue_containers": ["example-org/a"]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "대소문자가 다름",
+    "rule": "in_config",
+    "args": {"param": "container", "config": "config.issue_containers"},
+    "params": {"container": "Example-org/a"},
+    "config": {"lists": {"issue_containers": ["example-org/a"]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "빈 목록",
+    "rule": "in_config",
+    "args": {"param": "container", "config": "config.issue_containers"},
+    "params": {"container": "example-org/a"},
+    "config": {"lists": {"issue_containers": []}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "상한과 같음",
+    "rule": "attachment_items_max",
+    "args": {"param": "comments", "max": 2},
+    "params": {"comments": "comments.json"},
+    "attachments": {"comments.json": "[{}, {}]"},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "빈 배열",
+    "rule": "attachment_items_max",
+    "args": {"param": "comments", "max": 2},
+    "params": {"comments": "comments.json"},
+    "attachments": {"comments.json": "[]"},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "상한보다 많음",
+    "rule": "attachment_items_max",
+    "args": {"param": "comments", "max": 2},
+    "params": {"comments": "comments.json"},
+    "attachments": {"comments.json": "[{}, {}, {}]"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "배열이 아님",
+    "rule": "attachment_items_max",
+    "args": {"param": "comments", "max": 2},
+    "params": {"comments": "comments.json"},
+    "attachments": {"comments.json": "{\"items\": []}"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "null",
+    "rule": "attachment_items_max",
+    "args": {"param": "comments", "max": 2},
+    "params": {"comments": "comments.json"},
+    "attachments": {"comments.json": "null"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "JSON이 아님",
+    "rule": "attachment_items_max",
+    "args": {"param": "comments", "max": 2},
+    "params": {"comments": "comments.json"},
+    "attachments": {"comments.json": "[{}"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "배열 뒤에 글자가 더 있음",
+    "rule": "attachment_items_max",
+    "args": {"param": "comments", "max": 2},
+    "params": {"comments": "comments.json"},
+    "attachments": {"comments.json": "[] []"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "시간대 전",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2026-12-30T23:59:59Z",
+    "config": {"windows": {"deploy_freeze": [{"start": "2026-12-31T00:00:00Z", "end": "2026-12-31T12:00:00Z"}]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "시작 시각",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2026-12-31T00:00:00Z",
+    "config": {"windows": {"deploy_freeze": [{"start": "2026-12-31T00:00:00Z", "end": "2026-12-31T12:00:00Z"}]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "끝나기 1초 전",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2026-12-31T11:59:59Z",
+    "config": {"windows": {"deploy_freeze": [{"start": "2026-12-31T00:00:00Z", "end": "2026-12-31T12:00:00Z"}]}},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "끝 시각",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2026-12-31T12:00:00Z",
+    "config": {"windows": {"deploy_freeze": [{"start": "2026-12-31T00:00:00Z", "end": "2026-12-31T12:00:00Z"}]}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "금지 시간대가 없음",
+    "rule": "outside_window",
+    "args": {"config": "config.deploy_freeze"},
+    "params": {},
+    "now": "2026-12-31T12:00:00Z",
+    "config": {"windows": {"deploy_freeze": []}},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "겹치는 차단이 없음",
+    "rule": "no_active_overlap",
+    "args": {"param": "cidr"},
+    "params": {"cidr": "198.51.100.0/24"},
+    "objects": [
+      {"type": "IpBlock", "id": "ip_block:1", "properties": {"cidr": "203.0.113.0/24"}},
+      {"type": "IpBlock", "id": "ip_block:2", "properties": {"cidr": "2001:db8::/48"}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "차단 중인 대역 안",
+    "rule": "no_active_overlap",
+    "args": {"param": "cidr"},
+    "params": {"cidr": "198.51.100.7/32"},
+    "objects": [
+      {"type": "IpBlock", "id": "ip_block:1", "properties": {"cidr": "203.0.113.0/24"}},
+      {"type": "IpBlock", "id": "ip_block:2", "properties": {"cidr": "198.51.100.0/24"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "차단 중인 대역을 품음",
+    "rule": "no_active_overlap",
+    "args": {"param": "cidr"},
+    "params": {"cidr": "198.51.100.0/24"},
+    "objects": [
+      {"type": "IpBlock", "id": "ip_block:1", "properties": {"cidr": "198.51.100.7/32"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "해제한 차단과 겹침",
+    "rule": "no_active_overlap",
+    "args": {"param": "cidr"},
+    "params": {"cidr": "198.51.100.0/24"},
+    "objects": [
+      {"type": "IpBlock", "id": "ip_block:1", "properties": {"cidr": "198.51.100.7/32", "removed_at": "2026-12-30T00:00:00Z"}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "만료됐지만 해제를 확인하지 않은 차단과 겹침",
+    "rule": "no_active_overlap",
+    "args": {"param": "cidr"},
+    "params": {"cidr": "198.51.100.0/24"},
+    "objects": [
+      {"type": "IpBlock", "id": "ip_block:1", "properties": {"cidr": "198.51.100.7/32", "expires_at": "2026-12-30T00:00:00Z"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "실행을 부른 PR",
+    "rule": "pr_of_run",
+    "args": {"pr": "pr"},
+    "params": {"pr": "pr:a#1"},
+    "run": "bot_run:1",
+    "links": [
+      {"link": "run_on", "from": "bot_run:1", "to": "pr:a#1"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "실행을 부른 PR이 다름",
+    "rule": "pr_of_run",
+    "args": {"pr": "pr"},
+    "params": {"pr": "pr:a#1"},
+    "run": "bot_run:1",
+    "links": [
+      {"link": "run_on", "from": "bot_run:1", "to": "pr:b#1"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "다른 실행이 부른 PR",
+    "rule": "pr_of_run",
+    "args": {"pr": "pr"},
+    "params": {"pr": "pr:a#1"},
+    "run": "bot_run:1",
+    "links": [
+      {"link": "run_on", "from": "bot_run:2", "to": "pr:a#1"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "실행의 대상을 모름",
+    "rule": "pr_of_run",
+    "args": {"pr": "pr"},
+    "params": {"pr": "pr:a#1"},
+    "run": "bot_run:1",
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "사람의 제안",
+    "rule": "pr_of_run",
+    "args": {"pr": "pr"},
+    "params": {"pr": "pr:a#1"},
+    "links": [
+      {"link": "run_on", "from": "bot_run:1", "to": "pr:a#1"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "현재 head",
+    "rule": "head_sha_current",
+    "args": {"pr": "pr", "sha": "head_sha"},
+    "params": {"pr": "pr:a#1", "head_sha": "1111111111111111111111111111111111111111"},
+    "objects": [
+      {"type": "PullRequest", "id": "pr:a#1", "properties": {"head_sha": "1111111111111111111111111111111111111111"}},
+      {"type": "PullRequest", "id": "pr:b#1", "properties": {"head_sha": "2222222222222222222222222222222222222222"}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "지난 head",
+    "rule": "head_sha_current",
+    "args": {"pr": "pr", "sha": "head_sha"},
+    "params": {"pr": "pr:a#1", "head_sha": "2222222222222222222222222222222222222222"},
+    "objects": [
+      {"type": "PullRequest", "id": "pr:a#1", "properties": {"head_sha": "1111111111111111111111111111111111111111"}},
+      {"type": "PullRequest", "id": "pr:b#1", "properties": {"head_sha": "2222222222222222222222222222222222222222"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "없는 PR",
+    "rule": "head_sha_current",
+    "args": {"pr": "pr", "sha": "head_sha"},
+    "params": {"pr": "pr:a#1", "head_sha": "1111111111111111111111111111111111111111"},
+    "objects": [
+      {"type": "PullRequest", "id": "pr:b#1", "properties": {"head_sha": "1111111111111111111111111111111111111111"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "head를 모르는 PR",
+    "rule": "head_sha_current",
+    "args": {"pr": "pr", "sha": "head_sha"},
+    "params": {"pr": "pr:a#1", "head_sha": "1111111111111111111111111111111111111111"},
+    "objects": [
+      {"type": "PullRequest", "id": "pr:a#1", "properties": {}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "바뀐 경로의 지적",
+    "rule": "attachment_paths_changed",
+    "args": {"param": "comments", "pr": "pr"},
+    "params": {"comments": "comments.json", "pr": "pr:a#1"},
+    "attachments": {"comments.json": "[{\"path\": \"a.go\", \"line\": 3, \"body\": \"본문\"}, {\"path\": \"b/c.go\"}]"},
+    "objects": [
+      {"type": "PullRequest", "id": "pr:a#1", "properties": {"changed_paths": ["a.go", "b/c.go"]}},
+      {"type": "PullRequest", "id": "pr:b#1", "properties": {"changed_paths": ["other.go"]}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "지적이 없음",
+    "rule": "attachment_paths_changed",
+    "args": {"param": "comments", "pr": "pr"},
+    "params": {"comments": "comments.json", "pr": "pr:a#1"},
+    "attachments": {"comments.json": "[]"},
+    "objects": [
+      {"type": "PullRequest", "id": "pr:a#1", "properties": {"changed_paths": ["a.go"]}},
+      {"type": "PullRequest", "id": "pr:b#1", "properties": {"changed_paths": ["other.go"]}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "하나가 바꾸지 않은 경로",
+    "rule": "attachment_paths_changed",
+    "args": {"param": "comments", "pr": "pr"},
+    "params": {"comments": "comments.json", "pr": "pr:a#1"},
+    "attachments": {"comments.json": "[{\"path\": \"a.go\"}, {\"path\": \"other.go\"}]"},
+    "objects": [
+      {"type": "PullRequest", "id": "pr:a#1", "properties": {"changed_paths": ["a.go"]}},
+      {"type": "PullRequest", "id": "pr:b#1", "properties": {"changed_paths": ["other.go"]}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "경로가 없는 지적",
+    "rule": "attachment_paths_changed",
+    "args": {"param": "comments", "pr": "pr"},
+    "params": {"comments": "comments.json", "pr": "pr:a#1"},
+    "attachments": {"comments.json": "[{\"line\": 3}]"},
+    "objects": [
+      {"type": "PullRequest", "id": "pr:a#1", "properties": {"changed_paths": ["a.go"]}},
+      {"type": "PullRequest", "id": "pr:b#1", "properties": {"changed_paths": ["other.go"]}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "배열이 아님",
+    "rule": "attachment_paths_changed",
+    "args": {"param": "comments", "pr": "pr"},
+    "params": {"comments": "comments.json", "pr": "pr:a#1"},
+    "attachments": {"comments.json": "{\"path\": \"a.go\"}"},
+    "objects": [
+      {"type": "PullRequest", "id": "pr:a#1", "properties": {"changed_paths": ["a.go"]}},
+      {"type": "PullRequest", "id": "pr:b#1", "properties": {"changed_paths": ["other.go"]}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "경로 목록을 읽지 못한 PR",
+    "rule": "attachment_paths_changed",
+    "args": {"param": "comments", "pr": "pr"},
+    "params": {"comments": "comments.json", "pr": "pr:a#1"},
+    "attachments": {"comments.json": "[{\"path\": \"a.go\"}]"},
+    "objects": [
+      {"type": "PullRequest", "id": "pr:a#1", "properties": {}},
+      {"type": "PullRequest", "id": "pr:b#1", "properties": {"changed_paths": ["other.go"]}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "경로 목록을 읽지 못했고 지적도 없음",
+    "rule": "attachment_paths_changed",
+    "args": {"param": "comments", "pr": "pr"},
+    "params": {"comments": "comments.json", "pr": "pr:a#1"},
+    "attachments": {"comments.json": "[]"},
+    "objects": [
+      {"type": "PullRequest", "id": "pr:a#1", "properties": {}},
+      {"type": "PullRequest", "id": "pr:b#1", "properties": {"changed_paths": ["other.go"]}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "처음 내는 제안",
+    "rule": "once_per_run",
+    "args": {"pr": "pr"},
+    "params": {"pr": "pr:a#1"},
+    "run": "bot_run:1",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"run": "bot_run:2", "target_ref": "pr:a#1"}},
+      {"type": "Proposal", "id": "proposal:2", "properties": {"run": "bot_run:1", "target_ref": "pr:b#1"}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "같은 실행이 이미 냄",
+    "rule": "once_per_run",
+    "args": {"pr": "pr"},
+    "params": {"pr": "pr:a#1"},
+    "run": "bot_run:1",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"run": "bot_run:1", "target_ref": "pr:a#1"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "이미 기록한 자기 자신",
+    "rule": "once_per_run",
+    "args": {"pr": "pr"},
+    "params": {"pr": "pr:a#1"},
+    "run": "bot_run:1",
+    "proposal": "proposal:1",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"run": "bot_run:1", "target_ref": "pr:a#1"}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "자기 자신 말고 하나 더 있음",
+    "rule": "once_per_run",
+    "args": {"pr": "pr"},
+    "params": {"pr": "pr:a#1"},
+    "run": "bot_run:1",
+    "proposal": "proposal:1",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"run": "bot_run:1", "target_ref": "pr:a#1"}},
+      {"type": "Proposal", "id": "proposal:2", "properties": {"run": "bot_run:1", "target_ref": "pr:a#1"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "사람의 제안",
+    "rule": "once_per_run",
+    "args": {"pr": "pr"},
+    "params": {"pr": "pr:a#1"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "다른 키의 제안",
+    "rule": "no_open_duplicate",
+    "args": {"param": "dedupe_key"},
+    "params": {"dedupe_key": "slow:/v1/items"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/other"}, "status": "pending", "expires_at": "2027-01-01T00:00:00Z"}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "같은 키의 대기 제안",
+    "rule": "no_open_duplicate",
+    "args": {"param": "dedupe_key"},
+    "params": {"dedupe_key": "slow:/v1/items"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "pending", "expires_at": "2027-01-01T00:00:00Z"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "이미 기록한 자기 자신",
+    "rule": "no_open_duplicate",
+    "args": {"param": "dedupe_key"},
+    "params": {"dedupe_key": "slow:/v1/items"},
+    "proposal": "proposal:1",
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "pending", "expires_at": "2027-01-01T00:00:00Z"}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "기한이 지난 대기 제안",
+    "rule": "no_open_duplicate",
+    "args": {"param": "dedupe_key"},
+    "params": {"dedupe_key": "slow:/v1/items"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "pending", "expires_at": "2026-12-31T12:00:00Z"}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "승인됐고 결과가 없는 제안",
+    "rule": "no_open_duplicate",
+    "args": {"param": "dedupe_key"},
+    "params": {"dedupe_key": "slow:/v1/items"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "approved", "expires_at": "2026-12-31T00:00:00Z"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "거부, 거절, 만료된 제안",
+    "rule": "no_open_duplicate",
+    "args": {"param": "dedupe_key"},
+    "params": {"dedupe_key": "slow:/v1/items"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "refused", "expires_at": "2027-01-01T00:00:00Z"}},
+      {"type": "Proposal", "id": "proposal:2", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "rejected", "expires_at": "2027-01-01T00:00:00Z"}},
+      {"type": "Proposal", "id": "proposal:3", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "expired", "expires_at": "2027-01-01T00:00:00Z"}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "만든 이슈가 열려 있음",
+    "rule": "no_open_duplicate",
+    "args": {"param": "dedupe_key"},
+    "params": {"dedupe_key": "slow:/v1/items"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "executed", "expires_at": "2027-01-01T00:00:00Z"}},
+      {"type": "Execution", "id": "execution:1", "properties": {"proposal": "proposal:1", "external_ref": "example-org/a#12"}},
+      {"type": "Issue", "id": "issue:1", "properties": {"key": "example-org/a#12", "status_category": "in_progress"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "만든 이슈가 닫힘",
+    "rule": "no_open_duplicate",
+    "args": {"param": "dedupe_key"},
+    "params": {"dedupe_key": "slow:/v1/items"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "executed", "expires_at": "2027-01-01T00:00:00Z"}},
+      {"type": "Execution", "id": "execution:1", "properties": {"proposal": "proposal:1", "external_ref": "example-org/a#12"}},
+      {"type": "Issue", "id": "issue:1", "properties": {"key": "example-org/a#12", "status_category": "done"}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "만든 이슈의 상태를 모름",
+    "rule": "no_open_duplicate",
+    "args": {"param": "dedupe_key"},
+    "params": {"dedupe_key": "slow:/v1/items"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "executed", "expires_at": "2027-01-01T00:00:00Z"}},
+      {"type": "Execution", "id": "execution:1", "properties": {"proposal": "proposal:1", "external_ref": "example-org/a#12"}},
+      {"type": "Issue", "id": "issue:1", "properties": {"key": "example-org/a#12"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "만든 이슈를 아직 수집하지 못함",
+    "rule": "no_open_duplicate",
+    "args": {"param": "dedupe_key"},
+    "params": {"dedupe_key": "slow:/v1/items"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "executed", "expires_at": "2027-01-01T00:00:00Z"}},
+      {"type": "Execution", "id": "execution:1", "properties": {"proposal": "proposal:1", "external_ref": "example-org/a#12"}},
+      {"type": "Issue", "id": "issue:1", "properties": {"key": "example-org/a#1", "status_category": "done"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "이슈 번호가 없는 성공한 실행",
+    "rule": "no_open_duplicate",
+    "args": {"param": "dedupe_key"},
+    "params": {"dedupe_key": "slow:/v1/items"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "executed", "expires_at": "2027-01-01T00:00:00Z"}},
+      {"type": "Execution", "id": "execution:1", "properties": {"proposal": "proposal:1"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "아무것도 만들지 못한 실행",
+    "rule": "no_open_duplicate",
+    "args": {"param": "dedupe_key"},
+    "params": {"dedupe_key": "slow:/v1/items"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "failed", "expires_at": "2027-01-01T00:00:00Z"}},
+      {"type": "Execution", "id": "execution:1", "properties": {"proposal": "proposal:1"}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "실패했지만 이슈는 만든 실행",
+    "rule": "no_open_duplicate",
+    "args": {"param": "dedupe_key"},
+    "params": {"dedupe_key": "slow:/v1/items"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Proposal", "id": "proposal:1", "properties": {"params": {"container": "example-org/a", "dedupe_key": "slow:/v1/items"}, "status": "failed", "expires_at": "2027-01-01T00:00:00Z"}},
+      {"type": "Execution", "id": "execution:1", "properties": {"proposal": "proposal:1", "external_ref": "example-org/a#12"}},
+      {"type": "Issue", "id": "issue:1", "properties": {"key": "example-org/a#12", "status_category": "todo"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "표지가 없는 근거",
+    "rule": "evidence_not_marked",
+    "args": {"param": "evidence", "markings": ["data:customer"]},
+    "params": {"evidence": "endpoint:1"},
+    "objects": [
+      {"type": "Endpoint", "id": "endpoint:1", "properties": {"markings": []}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "적지 않은 표지가 붙은 근거",
+    "rule": "evidence_not_marked",
+    "args": {"param": "evidence", "markings": ["data:customer"]},
+    "params": {"evidence": "endpoint:1"},
+    "objects": [
+      {"type": "Endpoint", "id": "endpoint:1", "properties": {"markings": ["security"]}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "고객 데이터 표지가 붙은 근거",
+    "rule": "evidence_not_marked",
+    "args": {"param": "evidence", "markings": ["data:customer"]},
+    "params": {"evidence": "endpoint:1"},
+    "objects": [
+      {"type": "Endpoint", "id": "endpoint:1", "properties": {"markings": ["security", "data:customer"]}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "없는 근거",
+    "rule": "evidence_not_marked",
+    "args": {"param": "evidence", "markings": ["data:customer"]},
+    "params": {"evidence": "endpoint:1"},
+    "objects": [
+      {"type": "Endpoint", "id": "endpoint:2", "properties": {"markings": []}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "모르는 유형의 근거",
+    "rule": "evidence_not_marked",
+    "args": {"param": "evidence", "markings": ["data:customer"]},
+    "params": {"evidence": "wiki:1"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "같은 커밋에서 통과한 확인",
+    "rule": "check_run_passed",
+    "args": {"check_run": "check_run", "digest": "image_digest", "max_age": 86400},
+    "params": {"check_run": "check_run:1", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "CheckRun", "id": "check_run:1", "properties": {"conclusion": "success", "completed_at": "2026-12-31T11:00:00Z", "head_sha": "1111111111111111111111111111111111111111"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "마지막 배포의 digest",
+    "rule": "digest_running",
+    "args": {"service": "service", "env": "env", "digest": "image_digest"},
+    "params": {"service": "service:a", "env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "objects": [
+      {"type": "Deploy", "id": "deploy:1", "properties": {"env": "prod", "image_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "result": "success", "finished_at": "2026-12-29T00:00:00Z"}},
+      {"type": "Deploy", "id": "deploy:2", "properties": {"env": "prod", "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "result": "success", "finished_at": "2026-12-30T00:00:00Z"}}
+    ],
+    "links": [
+      {"link": "deploy_of", "from": "deploy:1", "to": "service:a"},
+      {"link": "deploy_of", "from": "deploy:2", "to": "service:a"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "뒤에 다른 digest를 배포함",
+    "rule": "digest_running",
+    "args": {"service": "service", "env": "env", "digest": "image_digest"},
+    "params": {"service": "service:a", "env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "objects": [
+      {"type": "Deploy", "id": "deploy:1", "properties": {"env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "result": "success", "finished_at": "2026-12-29T00:00:00Z"}},
+      {"type": "Deploy", "id": "deploy:2", "properties": {"env": "prod", "image_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "result": "success", "finished_at": "2026-12-30T00:00:00Z"}}
+    ],
+    "links": [
+      {"link": "deploy_of", "from": "deploy:1", "to": "service:a"},
+      {"link": "deploy_of", "from": "deploy:2", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "뒤의 배포를 되돌림",
+    "rule": "digest_running",
+    "args": {"service": "service", "env": "env", "digest": "image_digest"},
+    "params": {"service": "service:a", "env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "objects": [
+      {"type": "Deploy", "id": "deploy:1", "properties": {"env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "result": "success", "finished_at": "2026-12-29T00:00:00Z"}},
+      {"type": "Deploy", "id": "deploy:2", "properties": {"env": "prod", "image_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "result": "success", "finished_at": "2026-12-30T00:00:00Z", "rolled_back_at": "2026-12-30T01:00:00Z"}}
+    ],
+    "links": [
+      {"link": "deploy_of", "from": "deploy:1", "to": "service:a"},
+      {"link": "deploy_of", "from": "deploy:2", "to": "service:a"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "뒤의 배포가 실패함",
+    "rule": "digest_running",
+    "args": {"service": "service", "env": "env", "digest": "image_digest"},
+    "params": {"service": "service:a", "env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "objects": [
+      {"type": "Deploy", "id": "deploy:1", "properties": {"env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "result": "success", "finished_at": "2026-12-29T00:00:00Z"}},
+      {"type": "Deploy", "id": "deploy:2", "properties": {"env": "prod", "image_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "result": "failure", "finished_at": "2026-12-30T00:00:00Z"}}
+    ],
+    "links": [
+      {"link": "deploy_of", "from": "deploy:1", "to": "service:a"},
+      {"link": "deploy_of", "from": "deploy:2", "to": "service:a"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "끝나지 않은 배포",
+    "rule": "digest_running",
+    "args": {"service": "service", "env": "env", "digest": "image_digest"},
+    "params": {"service": "service:a", "env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "objects": [
+      {"type": "Deploy", "id": "deploy:1", "properties": {"env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "result": "success"}}
+    ],
+    "links": [
+      {"link": "deploy_of", "from": "deploy:1", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "같은 시각에 끝난 배포 둘의 digest가 다름",
+    "rule": "digest_running",
+    "args": {"service": "service", "env": "env", "digest": "image_digest"},
+    "params": {"service": "service:a", "env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "objects": [
+      {"type": "Deploy", "id": "deploy:1", "properties": {"env": "prod", "image_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "result": "success", "finished_at": "2026-12-30T00:00:00Z"}},
+      {"type": "Deploy", "id": "deploy:2", "properties": {"env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "result": "success", "finished_at": "2026-12-30T00:00:00Z"}}
+    ],
+    "links": [
+      {"link": "deploy_of", "from": "deploy:1", "to": "service:a"},
+      {"link": "deploy_of", "from": "deploy:2", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "다른 환경의 배포",
+    "rule": "digest_running",
+    "args": {"service": "service", "env": "env", "digest": "image_digest"},
+    "params": {"service": "service:a", "env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "objects": [
+      {"type": "Deploy", "id": "deploy:1", "properties": {"env": "staging", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "result": "success", "finished_at": "2026-12-30T00:00:00Z"}}
+    ],
+    "links": [
+      {"link": "deploy_of", "from": "deploy:1", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "다른 서비스의 배포",
+    "rule": "digest_running",
+    "args": {"service": "service", "env": "env", "digest": "image_digest"},
+    "params": {"service": "service:a", "env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "objects": [
+      {"type": "Deploy", "id": "deploy:1", "properties": {"env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "result": "success", "finished_at": "2026-12-30T00:00:00Z"}}
+    ],
+    "links": [
+      {"link": "deploy_of", "from": "deploy:1", "to": "service:b"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "전에 배포한 digest",
+    "rule": "digest_deployed_before",
+    "args": {"service": "service", "env": "env", "digest": "image_digest"},
+    "params": {"service": "service:a", "env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "objects": [
+      {"type": "Deploy", "id": "deploy:1", "properties": {"env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "result": "success", "finished_at": "2026-12-29T00:00:00Z", "rolled_back_at": "2026-12-29T01:00:00Z"}},
+      {"type": "Deploy", "id": "deploy:2", "properties": {"env": "prod", "image_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "result": "success", "finished_at": "2026-12-30T00:00:00Z"}}
+    ],
+    "links": [
+      {"link": "deploy_of", "from": "deploy:1", "to": "service:a"},
+      {"link": "deploy_of", "from": "deploy:2", "to": "service:a"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "배포한 적 없는 digest",
+    "rule": "digest_deployed_before",
+    "args": {"service": "service", "env": "env", "digest": "image_digest"},
+    "params": {"service": "service:a", "env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "objects": [
+      {"type": "Deploy", "id": "deploy:2", "properties": {"env": "prod", "image_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "result": "success", "finished_at": "2026-12-30T00:00:00Z"}}
+    ],
+    "links": [
+      {"link": "deploy_of", "from": "deploy:2", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "실패한 배포뿐임",
+    "rule": "digest_deployed_before",
+    "args": {"service": "service", "env": "env", "digest": "image_digest"},
+    "params": {"service": "service:a", "env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "objects": [
+      {"type": "Deploy", "id": "deploy:1", "properties": {"env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "result": "failure", "finished_at": "2026-12-30T00:00:00Z"}}
+    ],
+    "links": [
+      {"link": "deploy_of", "from": "deploy:1", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "다른 환경에만 배포함",
+    "rule": "digest_deployed_before",
+    "args": {"service": "service", "env": "env", "digest": "image_digest"},
+    "params": {"service": "service:a", "env": "prod", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "objects": [
+      {"type": "Deploy", "id": "deploy:1", "properties": {"env": "staging", "image_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "result": "success", "finished_at": "2026-12-30T00:00:00Z"}}
+    ],
+    "links": [
+      {"link": "deploy_of", "from": "deploy:1", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "장애가 없음",
+    "rule": "no_open_incident",
+    "args": {"service": "service", "severities": ["sev1", "sev2"]},
+    "params": {"service": "service:a"},
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "그 서비스의 열린 장애",
+    "rule": "no_open_incident",
+    "args": {"service": "service", "severities": ["sev1", "sev2"]},
+    "params": {"service": "service:a"},
+    "objects": [
+      {"type": "Incident", "id": "incident:1", "properties": {"severity": "sev1"}}
+    ],
+    "links": [
+      {"link": "incident_from", "from": "incident:1", "to": "alert:x"},
+      {"link": "alert_on", "from": "alert:x", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "그 서비스 엔드포인트의 열린 장애",
+    "rule": "no_open_incident",
+    "args": {"service": "service", "severities": ["sev1", "sev2"]},
+    "params": {"service": "service:a"},
+    "objects": [
+      {"type": "Incident", "id": "incident:1", "properties": {"severity": "sev2"}}
+    ],
+    "links": [
+      {"link": "incident_from", "from": "incident:1", "to": "alert:y"},
+      {"link": "alert_on", "from": "alert:y", "to": "service:b"},
+      {"link": "incident_from", "from": "incident:1", "to": "alert:x"},
+      {"link": "alert_on", "from": "alert:x", "to": "endpoint:a/GET /v1"},
+      {"link": "endpoint_of", "from": "endpoint:a/GET /v1", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "해소한 장애",
+    "rule": "no_open_incident",
+    "args": {"service": "service", "severities": ["sev1", "sev2"]},
+    "params": {"service": "service:a"},
+    "objects": [
+      {"type": "Incident", "id": "incident:1", "properties": {"severity": "sev1", "resolved_at": "2026-12-31T00:00:00Z"}}
+    ],
+    "links": [
+      {"link": "incident_from", "from": "incident:1", "to": "alert:x"},
+      {"link": "alert_on", "from": "alert:x", "to": "service:a"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "등급이 낮은 장애",
+    "rule": "no_open_incident",
+    "args": {"service": "service", "severities": ["sev1", "sev2"]},
+    "params": {"service": "service:a"},
+    "objects": [
+      {"type": "Incident", "id": "incident:1", "properties": {"severity": "sev3"}}
+    ],
+    "links": [
+      {"link": "incident_from", "from": "incident:1", "to": "alert:x"},
+      {"link": "alert_on", "from": "alert:x", "to": "service:a"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "등급이 빈 장애",
+    "rule": "no_open_incident",
+    "args": {"service": "service", "severities": ["sev1", "sev2"]},
+    "params": {"service": "service:a"},
+    "objects": [
+      {"type": "Incident", "id": "incident:1", "properties": {}}
+    ],
+    "links": [
+      {"link": "incident_from", "from": "incident:1", "to": "alert:x"},
+      {"link": "alert_on", "from": "alert:x", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "다른 서비스의 장애",
+    "rule": "no_open_incident",
+    "args": {"service": "service", "severities": ["sev1", "sev2"]},
+    "params": {"service": "service:a"},
+    "objects": [
+      {"type": "Incident", "id": "incident:1", "properties": {"severity": "sev1"}}
+    ],
+    "links": [
+      {"link": "incident_from", "from": "incident:1", "to": "alert:x"},
+      {"link": "alert_on", "from": "alert:x", "to": "service:b"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "알림 이름과 라벨",
+    "rule": "matchers_single_alert",
+    "args": {"matchers": "matchers", "alert": "alert"},
+    "params": {"matchers": ["alertname=HighLatency", "service=api=v2"], "alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"rule": "HighLatency"}}
+    ],
+    "links": [],
+    "pass": true
+  },
+  {
+    "name": "다른 알림 이름",
+    "rule": "matchers_single_alert",
+    "args": {"matchers": "matchers", "alert": "alert"},
+    "params": {"matchers": ["alertname=HighErrorRate"], "alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"rule": "HighLatency"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "알림 이름이 없음",
+    "rule": "matchers_single_alert",
+    "args": {"matchers": "matchers", "alert": "alert"},
+    "params": {"matchers": ["service=api"], "alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"rule": "HighLatency"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "정규식 매처",
+    "rule": "matchers_single_alert",
+    "args": {"matchers": "matchers", "alert": "alert"},
+    "params": {"matchers": ["alertname=~HighLatency"], "alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"rule": "HighLatency"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "다른 라벨의 정규식 매처",
+    "rule": "matchers_single_alert",
+    "args": {"matchers": "matchers", "alert": "alert"},
+    "params": {"matchers": ["alertname=HighLatency", "service=~api"], "alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"rule": "HighLatency"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "부정 매처",
+    "rule": "matchers_single_alert",
+    "args": {"matchers": "matchers", "alert": "alert"},
+    "params": {"matchers": ["alertname=HighLatency", "service!=api"], "alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"rule": "HighLatency"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "값이 빈 매처",
+    "rule": "matchers_single_alert",
+    "args": {"matchers": "matchers", "alert": "alert"},
+    "params": {"matchers": ["alertname=HighLatency", "service="], "alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"rule": "HighLatency"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "같은 라벨이 둘",
+    "rule": "matchers_single_alert",
+    "args": {"matchers": "matchers", "alert": "alert"},
+    "params": {"matchers": ["alertname=HighErrorRate", "alertname=HighLatency"], "alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"rule": "HighLatency"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "라벨 이름이 아님",
+    "rule": "matchers_single_alert",
+    "args": {"matchers": "matchers", "alert": "alert"},
+    "params": {"matchers": ["alertname=HighLatency", "1a=x"], "alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"rule": "HighLatency"}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "없는 알림",
+    "rule": "matchers_single_alert",
+    "args": {"matchers": "matchers", "alert": "alert"},
+    "params": {"matchers": ["alertname=HighLatency"], "alert": "alert:a"},
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "알림 이름이 없고 규칙 이름도 모름",
+    "rule": "matchers_single_alert",
+    "args": {"matchers": "matchers", "alert": "alert"},
+    "params": {"matchers": ["service=api"], "alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "규칙 이름을 모르는 알림",
+    "rule": "matchers_single_alert",
+    "args": {"matchers": "matchers", "alert": "alert"},
+    "params": {"matchers": ["alertname=HighLatency"], "alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {}}
+    ],
+    "links": [],
+    "pass": false
+  },
+  {
+    "name": "tier 1 호출 알림에 장애가 없음",
+    "rule": "slo_alert_has_incident",
+    "args": {"alert": "alert"},
+    "params": {"alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"severity": "page"}},
+      {"type": "Service", "id": "service:a", "properties": {"tier": 1}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "tier 1 호출 알림에서 시작한 열린 장애",
+    "rule": "slo_alert_has_incident",
+    "args": {"alert": "alert"},
+    "params": {"alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"severity": "page"}},
+      {"type": "Service", "id": "service:a", "properties": {"tier": 1}},
+      {"type": "Incident", "id": "incident:1", "properties": {"severity": "sev1"}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"},
+      {"link": "incident_from", "from": "incident:1", "to": "alert:a"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "같은 서비스의 다른 알림에서 시작한 열린 장애",
+    "rule": "slo_alert_has_incident",
+    "args": {"alert": "alert"},
+    "params": {"alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"severity": "page"}},
+      {"type": "Service", "id": "service:a", "properties": {"tier": 1}},
+      {"type": "Incident", "id": "incident:1", "properties": {"severity": "sev3"}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"},
+      {"link": "incident_from", "from": "incident:1", "to": "alert:b"},
+      {"link": "alert_on", "from": "alert:b", "to": "service:a"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "다른 서비스의 열린 장애",
+    "rule": "slo_alert_has_incident",
+    "args": {"alert": "alert"},
+    "params": {"alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"severity": "page"}},
+      {"type": "Service", "id": "service:a", "properties": {"tier": 1}},
+      {"type": "Incident", "id": "incident:1", "properties": {"severity": "sev1"}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"},
+      {"link": "incident_from", "from": "incident:1", "to": "alert:b"},
+      {"link": "alert_on", "from": "alert:b", "to": "service:b"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "해소한 장애",
+    "rule": "slo_alert_has_incident",
+    "args": {"alert": "alert"},
+    "params": {"alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"severity": "page"}},
+      {"type": "Service", "id": "service:a", "properties": {"tier": 1}},
+      {"type": "Incident", "id": "incident:1", "properties": {"severity": "sev1", "resolved_at": "2026-12-31T00:00:00Z"}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"},
+      {"link": "incident_from", "from": "incident:1", "to": "alert:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "tier 2 서비스",
+    "rule": "slo_alert_has_incident",
+    "args": {"alert": "alert"},
+    "params": {"alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"severity": "page"}},
+      {"type": "Service", "id": "service:a", "properties": {"tier": 2}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "호출하지 않는 알림",
+    "rule": "slo_alert_has_incident",
+    "args": {"alert": "alert"},
+    "params": {"alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"severity": "ticket"}},
+      {"type": "Service", "id": "service:a", "properties": {"tier": 1}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "심각도를 모르는 알림",
+    "rule": "slo_alert_has_incident",
+    "args": {"alert": "alert"},
+    "params": {"alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {}},
+      {"type": "Service", "id": "service:a", "properties": {"tier": 1}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "tier를 모르는 서비스",
+    "rule": "slo_alert_has_incident",
+    "args": {"alert": "alert"},
+    "params": {"alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"severity": "page"}},
+      {"type": "Service", "id": "service:a", "properties": {}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "tier 1 서비스의 엔드포인트",
+    "rule": "slo_alert_has_incident",
+    "args": {"alert": "alert"},
+    "params": {"alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"severity": "page"}},
+      {"type": "Service", "id": "service:a", "properties": {"tier": 1}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "endpoint:a/GET /v1"},
+      {"link": "endpoint_of", "from": "endpoint:a/GET /v1", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "서비스를 모르는 알림",
+    "rule": "slo_alert_has_incident",
+    "args": {"alert": "alert"},
+    "params": {"alert": "alert:a"},
+    "objects": [
+      {"type": "Alert", "id": "alert:a", "properties": {"severity": "page"}},
+      {"type": "Incident", "id": "incident:1", "properties": {"severity": "sev1"}}
+    ],
+    "links": [
+      {"link": "incident_from", "from": "incident:1", "to": "alert:b"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "없는 알림",
+    "rule": "slo_alert_has_incident",
+    "args": {"alert": "alert"},
+    "params": {"alert": "alert:a"},
+    "objects": [
+      {"type": "Service", "id": "service:a", "properties": {"tier": 1}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "이번 것까지 상한과 같음",
+    "rule": "active_mutes_max",
+    "args": {"alert": "alert", "max": 2},
+    "params": {"alert": "alert:a"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Mute", "id": "mute:1", "properties": {"until": "2026-12-31T13:00:00Z"}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"},
+      {"link": "service_in_repo", "from": "service:a", "to": "repo:1"},
+      {"link": "repo_owned_by", "from": "repo:1", "to": "team:x"},
+      {"link": "mute_of", "from": "mute:1", "to": "alert:a"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "이번 것까지 상한을 넘음",
+    "rule": "active_mutes_max",
+    "args": {"alert": "alert", "max": 2},
+    "params": {"alert": "alert:a"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Mute", "id": "mute:1", "properties": {"until": "2026-12-31T13:00:00Z"}},
+      {"type": "Mute", "id": "mute:2", "properties": {"until": "2026-12-31T13:00:00Z"}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"},
+      {"link": "service_in_repo", "from": "service:a", "to": "repo:1"},
+      {"link": "repo_owned_by", "from": "repo:1", "to": "team:x"},
+      {"link": "alert_on", "from": "alert:b", "to": "endpoint:b/GET /v1"},
+      {"link": "endpoint_of", "from": "endpoint:b/GET /v1", "to": "service:b"},
+      {"link": "service_in_repo", "from": "service:b", "to": "repo:2"},
+      {"link": "repo_owned_by", "from": "repo:2", "to": "team:x"},
+      {"link": "mute_of", "from": "mute:1", "to": "alert:a"},
+      {"link": "mute_of", "from": "mute:2", "to": "alert:b"}
+    ],
+    "pass": false
+  },
+  {
+    "name": "지난 음소거는 세지 않음",
+    "rule": "active_mutes_max",
+    "args": {"alert": "alert", "max": 2},
+    "params": {"alert": "alert:a"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Mute", "id": "mute:1", "properties": {"until": "2026-12-31T13:00:00Z"}},
+      {"type": "Mute", "id": "mute:2", "properties": {"until": "2026-12-31T12:00:00Z"}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"},
+      {"link": "service_in_repo", "from": "service:a", "to": "repo:1"},
+      {"link": "repo_owned_by", "from": "repo:1", "to": "team:x"},
+      {"link": "mute_of", "from": "mute:1", "to": "alert:a"},
+      {"link": "mute_of", "from": "mute:2", "to": "alert:a"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "다른 팀의 음소거는 세지 않음",
+    "rule": "active_mutes_max",
+    "args": {"alert": "alert", "max": 2},
+    "params": {"alert": "alert:a"},
+    "now": "2026-12-31T12:00:00Z",
+    "objects": [
+      {"type": "Mute", "id": "mute:1", "properties": {"until": "2026-12-31T13:00:00Z"}},
+      {"type": "Mute", "id": "mute:2", "properties": {"until": "2026-12-31T13:00:00Z"}}
+    ],
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"},
+      {"link": "service_in_repo", "from": "service:a", "to": "repo:1"},
+      {"link": "repo_owned_by", "from": "repo:1", "to": "team:x"},
+      {"link": "alert_on", "from": "alert:b", "to": "endpoint:b/GET /v1"},
+      {"link": "endpoint_of", "from": "endpoint:b/GET /v1", "to": "service:b"},
+      {"link": "service_in_repo", "from": "service:b", "to": "repo:2"},
+      {"link": "repo_owned_by", "from": "repo:2", "to": "team:y"},
+      {"link": "mute_of", "from": "mute:1", "to": "alert:a"},
+      {"link": "mute_of", "from": "mute:2", "to": "alert:b"}
+    ],
+    "pass": true
+  },
+  {
+    "name": "소유 팀을 모르는 알림",
+    "rule": "active_mutes_max",
+    "args": {"alert": "alert", "max": 2},
+    "params": {"alert": "alert:a"},
+    "now": "2026-12-31T12:00:00Z",
+    "links": [
+      {"link": "alert_on", "from": "alert:a", "to": "service:a"},
+      {"link": "service_in_repo", "from": "service:a", "to": "repo:1"}
+    ],
+    "pass": false
   }
 ]
