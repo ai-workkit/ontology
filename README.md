@@ -1263,6 +1263,7 @@ $ bin/ontology -d <저널> check
   - `collect/access`: 접근 목록의 교체와 만료, 실패했을 때 그대로 두는지, 예약을 실제 Temporal 서버에서 확인함.
   - `authz`: 표지가 빠진 비공개 객체의 거부와 사람이 통과하는 표지를 DB 함수로 확인함. 행 보안이 주체마다 통과한 표지의 객체만 보여 주는지, 요청 사이에 주체가 남지 않는지는 `ontology_api`와 `ontology_analyst`로 직접 질의해 확인함. 방 구성원 모두가 볼 수 있는지의 판정을 구성원마다 읽은 결과와 견줌. 봇은 요청자와 봇 정의의 범위에 모두 드는 객체만 읽는지를 봄.
   - `search`: 아웃박스의 순서, 색인기의 재시도와 이어받기, 볼 수 없는 객체가 찾은 결과에 드러나지 않는지를 메모리의 가짜 검색 엔진으로 확인함.
+  - `search/opensearch`: 한국어 검색, 표지의 거름, 재색인, OpenSearch를 죽였다 살린 뒤의 이어받기를 실제 OpenSearch로 확인함. 이미지를 빌드하고 컨테이너로 띄우므로 Docker와 인터넷이 필요함.
   - `worm`: 같은 DB의 연쇄를 SeaweedFS에 내보내고 지우기를 시도하고 복원함. 저장소를 컨테이너로 띄우므로 Docker가 필요함.
   - `api`: 질의의 조건, 링크, 쪽 나눔, 상한 셋을 `ontology_api`로 접속한 처리기로 확인함. 숨은 객체를 넣기 전과 뒤의 응답이 같은지도 봄. 같은 저널을 읽은 CLI의 결과와 수집한 객체를 `-api`로 읽은 결과가 바이트까지 같은지 봄. 제안은 시험 키로 서명한 봇 토큰과 제안을 되읽는 가짜 승인 게이트로 접수, 거부의 기록, 상한, 겹친 요청, 재전송을 확인함. 실행 기록은 `ontology_edits`가 만든 객체와 링크까지 봄. 저장된 질의는 같은 키의 봇 토큰으로 이름, 상한, 표지의 거름을 봄.
   - `retention`: 월 파티션과 보관 기간의 경계, 지워진 객체의 정리, Temporal 예약을 확인함. Temporal 개발 서버는 테스트가 내려받아 띄움.
@@ -1422,6 +1423,16 @@ go run ./cmd/retention worker   # 매일 18:00 UTC의 Temporal 예약을 만들�
 - Temporal 접속 정보는 Temporal CLI와 같은 `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`, `TEMPORAL_TLS_*` 환경 변수에서 읽음.
 - 종료 코드: 성공 0, 실패 1, 잘못된 인자 2.
 - 지우는 기준과 보관 기간을 바꾸는 방법은 `docs/design/object-store.md` 「월 파티션과 보관 기간」에 있음.
+
+#### 검색 색인기
+
+```sh
+go run ./cmd/indexer           # 바뀐 객체를 계속 반영
+go run ./cmd/indexer reindex   # 색인을 처음부터 다시 만듦
+```
+
+- 첫 설치, OpenSearch를 잃은 뒤, DB를 시점 복구한 뒤, 색인의 매핑을 바꾼 뒤에는 `reindex`를 한 번 실행함. 돌고 있는 색인기를 멈추지 않아도 됨.
+- 환경 변수, 필요한 플러그인과 권한은 `docs/design/search.md` 「명령」에 있음.
 
 #### 액션 유형 정의
 

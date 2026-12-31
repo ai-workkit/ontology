@@ -28,6 +28,7 @@ func TestPostgres(t *testing.T) {
 		"트리거":         testTriggers,
 		"수집기의_쓰기":     testCollectorWrite,
 		"한_행":         testOneRow,
+		"두_번_반영":      testTwice,
 		"늦은_커밋":       testLateCommit,
 		"반영하는_사이의_변경": testChangedMeanwhile,
 		"쓰는_중인_행":     testLockedRow,
@@ -35,6 +36,10 @@ func TestPostgres(t *testing.T) {
 		"문서_거부":       testRejected,
 		"두_색인기":       testTwoIndexers,
 		"접속_끊김":       testLostConnection,
+		"재색인":         testReindex,
+		"재색인_도중의_변경":  testReindexMeanwhile,
+		"재색인_실패":      testReindexFails,
+		"두_재색인":       testTwoReindexes,
 		"찾기_표지":       testFindMarkings,
 		"찾기_늦은_색인":    testFindStale,
 		"찾기_수":        testFindCounts,
@@ -205,6 +210,21 @@ func testOneRow(e env) {
 	e.has()
 }
 
+// 엔진에는 반영했는데 아웃박스를 정리하지 못하고 죽음. 같은 행을 다시 반영해도 같음.
+func testTwice(e env) {
+	e.put("doc:a", "남음")
+	e.put("doc:b", "지워짐")
+	e.exec("DELETE FROM obj_doc WHERE id = 'doc:b'")
+	e.exec("CREATE TABLE before_crash AS SELECT * FROM search_outbox")
+	defer e.exec("DROP TABLE before_crash")
+	e.index(2)
+	e.has("남음")
+	e.exec("INSERT INTO search_outbox SELECT * FROM before_crash")
+	e.index(2)
+	e.has("남음")
+	e.want("정리한 뒤", pending)
+}
+
 // 번호를 먼저 받은 트랜잭션이 나중에 커밋해도 잃지 않음.
 func testLateCommit(e env) {
 	tx, err := e.admin.Begin(e.Context())
@@ -371,6 +391,109 @@ func (e env) eventually(what string, ok func() bool) {
 			e.Fatalf("%s: 10초 안에 되지 않음", what)
 		}
 	}
+}
+
+func (e env) reindex(want int) error {
+	e.Helper()
+	search.SetCopyWait(time.Millisecond)
+	n, err := search.Reindex(e.Context(), e.derive, e.engine, slog.New(slog.DiscardHandler))
+	if n != want {
+		e.Errorf("옮긴 객체 %d개, %v, 기대값 %d개", n, err, want)
+	}
+	return err
+}
+
+func testReindex(e env) {
+	e.put("doc:lost", "원본에서 사라짐")
+	e.index(1)
+	e.exec("DELETE FROM obj_doc")
+	e.exec(`INSERT INTO obj_doc (id, source_system, source_version, observed_at, markings, title)
+		SELECT format('doc:%s', i), 'test', '1', now(), '{}', '결제' FROM generate_series(1, 1001) i`)
+	e.exec("UPDATE obj_doc SET deleted_at = now() WHERE id = 'doc:7'")
+	e.exec("INSERT INTO obj_team (id, source_system, source_version, observed_at, markings, name) VALUES ('team:pay', 'idp', '1', now(), '{}', '결제')")
+	e.exec("INSERT INTO obj_person (id, source_system, source_version, observed_at, markings) VALUES ('person:a', 'idp', '1', now(), '{}')")
+	e.exec("TRUNCATE search_outbox") // 아웃박스가 생기기 전부터 있던 객체
+	if err := e.reindex(1001); err != nil {
+		e.Error(err)
+	}
+	titles := e.engine.Titles()
+	if len(titles) != 1001 || slices.ContainsFunc(titles, func(s string) bool { return s != "결제" }) || e.engine.Indexes() != 1 {
+		e.Errorf("문서 %d개, 색인 %d개", len(titles), e.engine.Indexes())
+	}
+	e.want("아웃박스에 넣지 않음", pending)
+}
+
+// 옮길 문서를 읽은 뒤, 새 색인에 쓰기 전에 객체가 바뀌고 색인기가 반영함.
+func testReindexMeanwhile(e env) {
+	e.put("doc:a", "처음")
+	e.put("doc:b", "지워짐")
+	e.put("doc:c", "반영을 기다림")
+	e.index(3)
+	e.engine.BeforeCopy = func(context.Context, []search.Change) error {
+		e.engine.BeforeCopy = nil
+		e.put("doc:a", "나중")
+		e.exec("DELETE FROM obj_doc WHERE id = 'doc:b'")
+		e.index(2)
+		e.has("나중", "반영을 기다림") // 옮기는 동안에도 전의 색인으로 찾음
+		e.put("doc:c", "아직 반영하지 않음")
+		return nil
+	}
+	if err := e.reindex(3); err != nil {
+		e.Error(err)
+	}
+	e.has("나중", "반영을 기다림")
+	e.index(1)
+	e.has("나중", "아직 반영하지 않음")
+}
+
+func testReindexFails(e env) {
+	e.put("doc:a", "처음")
+	e.index(1)
+	calls, down := 0, errors.New("연결 거부")
+	e.engine.BeforeCopy = func(context.Context, []search.Change) error {
+		calls++
+		return down
+	}
+	if err := e.reindex(0); !errors.Is(err, down) || calls != search.CopyAttempts {
+		e.Errorf("%d번 해 봄: %v", calls, err)
+	}
+	e.engine.BeforeCopy = nil
+	e.engine.Reject = func(c search.Change) error { return errors.New("형식 오류") }
+	if err := e.reindex(0); err == nil || !strings.Contains(err.Error(), "doc:a") {
+		e.Errorf("거부된 문서: %v", err)
+	}
+	e.engine.Reject = nil
+	if e.engine.Indexes() != 1 {
+		e.Errorf("실패한 뒤의 색인 %d개", e.engine.Indexes())
+	}
+	e.has("처음")
+
+	calls = 0
+	e.engine.BeforeCopy = func(context.Context, []search.Change) error {
+		if calls++; calls < search.CopyAttempts {
+			return down
+		}
+		return nil
+	}
+	if err := e.reindex(1); err != nil {
+		e.Errorf("잠깐의 장애: %v", err)
+	}
+	e.has("처음")
+}
+
+func testTwoReindexes(e env) {
+	e.put("doc:a", "처음")
+	e.engine.BeforeCopy = func(context.Context, []search.Change) error {
+		e.engine.BeforeCopy = nil
+		if err := e.reindex(0); err == nil {
+			e.Error("재색인 둘이 함께 돎")
+		}
+		return nil
+	}
+	if err := e.reindex(1); err != nil {
+		e.Errorf("먼저 시작한 재색인: %v", err)
+	}
+	e.has("처음")
 }
 
 // people은 표지마다 한 사람. person:a는 team:a, person:b는 team:b의 구성원.
