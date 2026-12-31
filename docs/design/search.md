@@ -146,7 +146,7 @@
 | `SSL_CERT_FILE` | 사설 CA를 쓸 때 그 인증서 |
 
 - OpenSearch에 `analysis-nori` 플러그인이 있어야 함. 기본 이미지에는 없음. 없으면 재색인이 첫 단계에서 실패함
-- 색인기의 계정에 필요한 것: `ontology-search*`의 읽기, 쓰기, 색인 만들기와 지우기, 별칭 바꾸기. 찾는 쪽은 `ontology-search`의 읽기만
+- 색인기의 계정에 필요한 것: `ontology-search*`의 별칭 보기, 쓰기, 색인 만들기와 지우기, 별칭 바꾸기. 찾는 쪽은 `ontology-search`의 읽기만
 
 ## 다음 조각
 

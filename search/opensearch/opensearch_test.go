@@ -82,7 +82,7 @@ func TestApply_Answers(t *testing.T) {
 			if user, password, _ := r.BasicAuth(); user != "indexer" || password != "secret" {
 				t.Errorf("%s: 계정 %q", name, user)
 			}
-			if strings.HasPrefix(r.URL.Path, "/_alias/") {
+			if r.URL.Path == "/ontology-search*/_alias" {
 				_, _ = io.WriteString(w, c.aliases)
 				return
 			}

@@ -120,15 +120,12 @@ func (c *Client) call(ctx context.Context, method, path string, body []byte, out
 }
 
 // indexes는 있는 색인과, 찾기가 그것을 보는지.
+// 색인의 이름을 앞에 적음. /_alias/<이름>은 모든 색인에 묻는 요청이라 이 색인만 보는 계정에서는 403임.
 func (c *Client) indexes(ctx context.Context) (map[string]bool, error) {
 	var found map[string]struct {
 		Aliases map[string]jsontext.Value `json:"aliases"`
 	}
-	err := c.call(ctx, http.MethodGet, "/_alias/"+alias+"*", nil, &found)
-	if f, ok := errors.AsType[*failure](err); ok && f.status == http.StatusNotFound {
-		return nil, nil
-	}
-	if err != nil {
+	if err := c.call(ctx, http.MethodGet, "/"+alias+"*/_alias", nil, &found); err != nil {
 		return nil, fmt.Errorf("색인의 목록: %w", err)
 	}
 	all := map[string]bool{}
