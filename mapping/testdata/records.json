@@ -1,0 +1,4 @@
+[
+  {"metadata": {"name": "checkout", "title": "결제", "annotations": {"example.com/cluster": "seoul-1"}}, "spec": {"criticality": "high", "language": "go"}},
+  {"metadata": {"name": "search", "title": "검색"}, "spec": {"criticality": "low", "language": null}}
+]

@@ -1,0 +1,16 @@
+# 꾸민 카탈로그의 서비스를 Service로 옮기는 매핑. 정확도의 정답으로도 씀
+api_version: mapping.v1
+object: Service
+system: example-catalog
+markings: []
+fields:
+  id: {from: /metadata/name}
+  name: {from: /metadata/title}
+  tier: {from: /spec/criticality, values: {high: 1, medium: 2, low: 3}}
+  runtime: {from: /spec/language}
+  deploy_target: {from: /metadata/annotations/example.com~1cluster}
+  slo_ref: {none: true}
+
+confirmed:
+    by: example
+    sha256: fd70c686173af9a1d2096073a264f2fd52c3a0e2e074dc344361bb71e9266ea9

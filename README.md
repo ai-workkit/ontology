@@ -1256,6 +1256,7 @@ $ bin/ontology -d <저널> check
   - `collect/thread`: 가짜 Slack 서버로 스레드가 한 번만 생기는지, 방에 없는 사람에게 보이지 않는지, 글의 내용이 남지 않는지를 확인함.
   - `collect/reconcile`: 놓친 웹훅을 예약된 재대조가 고치는지, 일부만 읽은 목록으로 지우지 않는지를 실제 Temporal 서버로 확인함.
   - `collect/schedule`: 정의가 같은 예약을 고치지 않는지, 고치는 사이에 사람이 멈춘 상태가 남는지를 Temporal 서버의 두 예약 구현에서 확인함.
+  - `collect/mapped`: 확정한 매핑으로 레코드를 쓰는지, 확정하지 않은 매핑이면 레코드를 읽지 않고 거부하는지 확인함.
   - `collect/resync`: 구간의 재처리, 보관 30일 밖의 전체 재대조, 수집기의 커서가 그대로인지를 `ontology resync` 명령으로 확인함.
   - `cmd/collector`: 설정한 출처마다 재대조가 생기는지, 수집기가 `resync`를 받는지를 확인함.
   - `collect/access`: 접근 목록의 교체와 만료, 실패했을 때 그대로 두는지, 예약을 실제 Temporal 서버에서 확인함.
@@ -1344,6 +1345,14 @@ go run ./cmd/collector endpoint          # ops-board가 내보낸 시간별 지�
 - `go run ./cmd/collector reconcile-ops`는 알림, 장애, 배포를 한 번 재대조하고 게이트웨이의 차단 목록과 다른 `IpBlock`을 표시함(`docs/design/collect-ops.md`).
 - `endpoint`는 `Endpoint` 객체와 `p50_ms_by_hour`, `slow_hours_14d` 같은 파생 속성을 씀. 환경 변수, 종료 코드마다 할 일은 `docs/design/collector-endpoint.md`에 있음.
 - 환경 변수, 쓰기 규칙, 수집기를 더하는 방법은 `docs/design/collector.md`에 있음.
+
+```sh
+MAPPING_FILE=<파일> MAPPING_RECORDS_FILE=<파일> go run ./cmd/collector mapped
+```
+
+- 바깥 시스템의 레코드(JSON 목록)를 사람이 확정한 매핑 파일대로 객체에 한 번 씀. 모델을 부르지 않음.
+- 확정하지 않았거나 확정한 뒤에 바뀐 매핑이면 레코드를 읽지 않고 종료 코드 1로 끝남.
+- 매핑의 검사, 확정, 정답과 대조한 정확도는 `go run ./cmd/mapping check|confirm|score`. 형식은 `docs/design/mapping.md`에 있음.
 
 ```sh
 go run . resync PullRequest --since 2026-12-20T09:00
