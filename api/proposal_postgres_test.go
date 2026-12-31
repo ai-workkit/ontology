@@ -31,6 +31,7 @@ import (
 	"ontology/defs"
 	"ontology/internal/pgtest"
 	"ontology/proposals"
+	"ontology/rules"
 )
 
 const (
@@ -73,6 +74,8 @@ type proposalEnv struct {
 	record http.Handler
 	// versions는 액션마다 지금 정의의 버전
 	versions map[string]string
+	actions  map[string]defs.Action
+	config   rules.Config
 }
 
 func TestProposalsPostgres(t *testing.T) {
@@ -112,6 +115,10 @@ func TestProposalsPostgres(t *testing.T) {
 		"거절의_기록":      testRecordRejection,
 		"제안의_상태":      testProposalStatus,
 		"제안을_기록한_때":   testProposalRecordedAt,
+		"서명_직전_확인":    testSignCheck,
+		"서명_직전의_커밋":   testSignCheckCommit,
+		"서명_직전의_신선도":  testSignCheckStale,
+		"확인할_수_없는_서명": testSignCheckUnavailable,
 		"실행의_기록":      testRecordExecution,
 		"실패한_실행":      testRecordFailure,
 		"편집_고치기":      testRecordUpdate,
@@ -128,7 +135,7 @@ func TestProposalsPostgres(t *testing.T) {
 		"볼_수_없는_링크":   testLinksHidden,
 	} {
 		t.Run(name, func(t *testing.T) {
-			e := proposalEnv{env: env{t, api, admin, authz.NewDecider(api, roles)}, gate: &gate{}, key: key}
+			e := proposalEnv{env: env{t, api, admin, authz.NewDecider(api, roles)}, gate: &gate{}, key: key, actions: actions, config: config}
 			// 액션 기록은 지울 수 없게 막혀 있어 트리거를 끄고 비움
 			e.exec(`DO $$ DECLARE t regclass; BEGIN
 				FOR t IN SELECT oid FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relispartition
@@ -143,6 +150,7 @@ func TestProposalsPostgres(t *testing.T) {
 			log := slog.New(slog.NewTextHandler(t.Output(), nil))
 			mux.Handle("GET /v1/proposals/{id}", Proposal(api, e.decider, set, queryKeys(t), log))
 			mux.Handle("GET /v1/proposals/{id}/status", ProposalStatus(api, recordKeys(t), log))
+			mux.Handle("GET /v1/proposals/{id}/sign-check", SignCheck(proposals.NewSignChecker(api, set, actions, config), queryKeys(t), log))
 			e.reads = mux
 			server := httptest.NewServer(http.HandlerFunc(e.admit))
 			t.Cleanup(server.Close)

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"github.com/ai-workkit/bot-approval/reqauth"
 
 	"ontology/authz"
+	"ontology/defs"
 	"ontology/proposals"
 )
 
@@ -166,5 +168,49 @@ func TestProposalStatusRefuses(t *testing.T) {
 	statuses, _ := documentedQuery(t, "/v1/proposals/{id}/status", "get")
 	if want := map[int]bool{200: true, 401: true, 403: true, 404: true, 413: true, 503: true}; !maps.Equal(statuses, want) {
 		t.Errorf("openapi.yaml의 상태 %v", statuses)
+	}
+}
+
+type fakeSignChecker struct{ err error }
+
+func (f fakeSignChecker) Check(_ context.Context, id string, _ func(defs.Object) string) (proposals.SignCheck, error) {
+	return proposals.SignCheck{ID: id, Checked: []string{}}, f.err
+}
+
+func TestSignCheckAnswers(t *testing.T) {
+	keys := queryKeys(t)
+	keys["publisher"] = []reqauth.Key{testKey(t, "0f")}
+	seen := map[int]bool{}
+	for name, c := range map[string]struct {
+		id, caller, key, body string
+		err                   error
+		status                int
+		want                  string
+	}{
+		"판정함":          {id: "p-1", status: 200, want: `{"proposal_id":"p-1","action_type_version":"","checked":[],"refused":"","current_sha":"","stale":false}`},
+		"서명이 틀림":       {id: "p-1", key: "0a", status: 401, want: `{"code":"unauthorized"}`},
+		"approval이 아님": {id: "p-1", caller: "publisher", key: "0f", status: 403, want: `{"code":"wrong_caller"}`},
+		"모르는 글자":       {id: "a%2Fb", status: 404, want: `{"code":"unknown_proposal"}`},
+		"없는 제안":        {id: "p-1", err: proposals.ErrNotFound, status: 404, want: `{"code":"unknown_proposal"}`},
+		"정의가 바뀜":       {id: "p-1", err: proposals.ErrActionChanged, status: 409, want: `{"code":"action_changed"}`},
+		"4KiB를 넘는 본문":  {id: "p-1", body: strings.Repeat(" ", 4<<10+1), status: 413, want: `{"code":"too_large"}`},
+		"커밋을 모름":       {id: "p-1", err: proposals.ErrCommitUnknown, status: 503, want: `{"code":"sign_check_unavailable"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.Handle("GET /v1/proposals/{id}/sign-check", SignCheck(fakeSignChecker{c.err}, keys, slog.New(slog.DiscardHandler)))
+			r := httptest.NewRequest(http.MethodGet, "/v1/proposals/"+c.id+"/sign-check", strings.NewReader(c.body))
+			reqauth.Sign(r, []byte(c.body), cmp.Or(c.caller, proposalReader), testKey(t, cmp.Or(c.key, "0d")), time.Now())
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			if w.Code != c.status || w.Body.String() != c.want {
+				t.Errorf("응답 %d %s, 기대값 %d %s", w.Code, w.Body, c.status, c.want)
+			}
+			seen[w.Code] = true
+		})
+	}
+	statuses, codes := documentedQuery(t, "/v1/proposals/{id}/sign-check", "get")
+	if !maps.Equal(seen, statuses) || !codes["sign_check_unavailable"] {
+		t.Errorf("테스트한 상태 %v, openapi.yaml의 상태 %v, code %v", seen, statuses, codes)
 	}
 }

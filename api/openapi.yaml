@@ -331,6 +331,43 @@ paths:
         '503':
           description: proposal_unavailable. 읽지 못함
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /v1/proposals/{id}/sign-check:
+    get:
+      operationId: signCheck
+      summary: 서명 직전의 규칙과 대상의 지금 커밋
+      description: |
+        호출자는 approval만 받음. 기한은 1.5초. 부를 때마다 제안의 정의에서 sign 단계의 규칙을 다시 돌리고 대상의 커밋을 읽음.
+        규칙은 docs/design/proposals.md 「서명 직전 확인」. 통과는 refused가 비고, stale이 거짓이고, checked에 sign 단계의 규칙이 모두 있고, current_sha가 승인한 커밋과 같을 때뿐임.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'}}
+        - {name: X-Ai-Workkit-Caller, in: header, required: true, schema: {const: approval}}
+        - {name: X-Ai-Workkit-Timestamp, in: header, required: true, description: 유닉스 초, schema: {type: string, pattern: '^[0-9]+$'}}
+        - {name: X-Ai-Workkit-Signature, in: header, required: true, schema: {type: string, pattern: '^v1=[0-9a-f]{64}$'}}
+      responses:
+        '200':
+          description: 판정함. 규칙이 거부한 것도 200
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SignCheck'}
+              example: {proposal_id: p-1, action_type_version: 0123456789abcdef, checked: [public_only, max_width, not_allowlisted, no_active_overlap], refused: no_active_overlap, current_sha: '', stale: false}
+        '401':
+          description: unauthorized. 서명이 없거나 틀림
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '403':
+          description: wrong_caller. approval이 아님
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '404':
+          description: unknown_proposal. 없거나 지워졌거나 거부되거나 끝났거나 ID의 모양이 틀림
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '409':
+          description: action_changed. 제안한 뒤 정의가 바뀌어 그 정의로 판정할 수 없음. 새 제안이 필요함
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '413':
+          description: too_large. 본문이 4KiB를 넘음
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '503':
+          description: sign_check_unavailable. 규칙을 돌리지 못했거나 대상의 지금 커밋을 모름
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /v1/proposals/{id}/status:
     get:
       operationId: proposalStatus
@@ -727,6 +764,16 @@ components:
         result: {enum: [succeeded, failed], description: 확정하지 못한 실행은 확정한 뒤에 보냄}
         reason: {type: string, pattern: '^[a-z][a-z0-9_]{0,63}$', description: 실행기가 남긴 판정의 코드. 되읽어 확인한 성공은 readback_ok이고 실패에는 쓸 수 없음}
         external_ref: {type: string, description: 바깥 시스템의 결과 ID. 2048바이트까지}
+    SignCheck:
+      type: object
+      required: [proposal_id, action_type_version, checked, refused, current_sha, stale]
+      properties:
+        proposal_id: {type: string}
+        action_type_version: {type: string, description: 판정에 쓴 정의의 버전}
+        checked: {type: array, items: {type: string}, description: 돌린 규칙의 ID. 첨부의 내용을 읽는 규칙은 돌리지 못해 없음}
+        refused: {type: string, description: 어긋난 규칙의 ID. 없으면 빈 글자}
+        current_sha: {type: string, description: 대상의 지금 커밋. 정의의 bind_sha가 none이면 빈 글자}
+        stale: {type: boolean, description: 규칙이나 커밋을 읽은 객체 가운데 하나라도 신선도 목표를 넘김}
     ProposalStatus:
       type: object
       required: [proposal_id, status, requested_by, on_behalf_of]
@@ -758,6 +805,6 @@ components:
         code:
           enum: [bad_request, unauthorized, wrong_caller, too_large, role_unavailable, room_unavailable, unknown_subject, too_many_steps, too_many_objects,
             query_unavailable, query_timeout, unknown_issue, unknown_review, ambiguous_review, issue_unavailable, review_unavailable, not_proposer,
-            proposal_closed, proposal_refused, proposal_unavailable, unknown_proposal, record_unavailable, execution_conflict, action_changed, unknown_query, query_not_allowed, day_not_countable,
+            proposal_closed, proposal_refused, proposal_unavailable, unknown_proposal, record_unavailable, execution_conflict, action_changed, sign_check_unavailable, unknown_query, query_not_allowed, day_not_countable,
             daily_counts_unavailable]
         reason: {type: string, description: 질의와 제안의 bad_request에만 붙을 수 있음. 부르는 쪽이 고칠 것}
