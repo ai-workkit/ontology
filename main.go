@@ -21,7 +21,7 @@ import (
 	"unicode"
 )
 
-const usage = `사용법: ontology [-s schema.yaml] [-json | -csv] [-fail] [-wide | -share | -stat <숫자 속성 | 시각-시각:단위> | -ratio <조건> | -delta] (-d <저널 파일> | -C <프로젝트들의 폴더> [-sum]) <명령>
+const usage = `사용법: ontology [-api <주소>] [-s schema.yaml] [-json | -csv] [-fail] [-wide | -share | -stat <숫자 속성 | 시각-시각:단위> | -ratio <조건> | -delta] (-d <저널 파일> | -C <프로젝트들의 폴더> [-sum]) <명령>
   check                             스키마의 표와 열이 저널에 있는지, 시각 속성과 숫자 속성이 정수 열인지 확인
                                     스키마가 읽지 않는 열과 times에 없는 _at 정수 열은 알림: 줄로 알리고 종료 코드는 그대로
   types                             객체 종류, 속성 설명, 링크 (저널 없이도 된다)
@@ -68,6 +68,9 @@ count의 열 가운데 시각 속성 하나는 started_at:day, started_at:week, 
 -delta를 주면 날, 주, 달로 묶은 count가 줄마다 count 뒤에 앞 묶음의 count를 뺀 값(delta)을 낸다. 첫 묶음은 빈 칸이다.
   -delta count run started_at:week outcome=escalated 'started_at>=4w'  주마다 사람에게 넘어간 수와 지난주보다 는 수
 -json을 주면 list, show, count, types와 이름 없는 q, act가 표 대신 JSON 배열 하나를 낸다. 오류는 표준 오류에 {"error": "..."} 한 줄이다.
+-api를 주면 저널 대신 온톨로지의 질의 API를 읽는다. list와 count만 되고 -d, -C, -s, -stat과 함께 쓰지 않는다. 종류는 types/의 이름이다.
+  묻는 사람은 ONTOLOGY_SUBJECT(person:<ID>), 서명할 키 파일은 ONTOLOGY_API_KEY_FILE에서 읽는다. 조건의 문법은 docs/design/query.md의 것이다.
+  -api https://ontology.example count Deploy started_at:week,result 'started_at>=4w'
 -csv를 주면 list와 count가 같은 칸의 표를 CSV(RFC 4180)로 낸다. 값의 줄바꿈과 탭을 그대로 두고, =, +, -, @, 탭, CR로 시작하는 글자 값 앞에는 '를 붙인다.
 -fail을 주면 list와 count가 결과를 다 찍은 뒤 객체가 하나라도 있으면 종료 코드 3으로 끝난다. -ratio와 함께면 match가 하나라도 있을 때다. 오류는 1이다.
   -fail q waiting  기다리는 검토 요청이 있으면 3`
@@ -278,10 +281,18 @@ func writeJSON(out io.Writer, rows any) error {
 	return enc.Encode(rows)
 }
 
-// journal은 읽을 저널 하나다. project는 -C로 찾았을 때의 폴더 이름이다.
+// journal은 읽을 저널 하나다. project는 -C로 찾았을 때의 폴더 이름이다. api가 있으면 저널 대신 그것을 읽고 path는 주소다.
 type journal struct {
 	project string
 	path    string
+	api     *apiStore
+}
+
+// counter는 list와 count가 읽는 곳이다. 저널(Store)과 질의 API(apiStore)가 구현한다.
+type counter interface {
+	List(typ string, conditions ...string) ([]Instance, error)
+	Measure(typ, columns, stat string, conditions ...string) (Counted, error)
+	Ratio(typ, columns, match string, conditions ...string) (Counted, error)
 }
 
 func journals(dbPath, all string) ([]journal, error) {
@@ -312,6 +323,7 @@ func journals(dbPath, all string) ([]journal, error) {
 func run(args []string, out *bytes.Buffer, stderr *errOut, now time.Time) error {
 	fs := flag.NewFlagSet("ontology", flag.ContinueOnError)
 	schemaPath := fs.String("s", "schema.yaml", "스키마 파일")
+	address := fs.String("api", "", "저널 대신 읽을 온톨로지 질의 API의 주소")
 	dbPath := fs.String("d", "", "software-factory의 저널 파일 (.factory/journal.db)")
 	all := fs.String("C", "", "프로젝트 폴더들이 든 폴더")
 	asJSON := &stderr.json
@@ -345,9 +357,19 @@ func run(args []string, out *bytes.Buffer, stderr *errOut, now time.Time) error 
 	if emptyRatio {
 		return errors.New("-ratio에 조건을 적습니다 (예: -ratio 'reverted_at!=')")
 	}
-	schema, err := LoadSchema(*schemaPath)
+	var api *apiStore
+	var schema Schema
+	var err error
+	if *address != "" {
+		api, err = openAPI(fs, *address, now)
+	} else {
+		schema, err = LoadSchema(*schemaPath)
+	}
 	if err != nil {
 		return err
+	}
+	if api != nil {
+		schema = api.schema
 	}
 	if fs.Arg(0) == "q" {
 		return runQuery(schema, args[:len(args)-fs.NArg()], fs.Args()[1:], *asJSON, out, stderr, now)
@@ -438,7 +460,10 @@ func run(args []string, out *bytes.Buffer, stderr *errOut, now time.Time) error 
 		}
 		return nil
 	}
-	targets, err := journals(*dbPath, *all)
+	targets := []journal{{path: *address, api: api}}
+	if api == nil {
+		targets, err = journals(*dbPath, *all)
+	}
 	if err != nil {
 		fs.Usage()
 		return err
@@ -522,7 +547,7 @@ func run(args []string, out *bytes.Buffer, stderr *errOut, now time.Time) error 
 		rows := []objectJSON{}
 		found := 0
 		for _, j := range targets {
-			err := each(j, schema, now, func(store *Store) error {
+			err := read(j, schema, now, func(store counter) error {
 				items, err := store.List(fs.Arg(1), fs.Args()[2:]...)
 				found += len(items)
 				for _, in := range items {
@@ -613,7 +638,7 @@ func run(args []string, out *bytes.Buffer, stderr *errOut, now time.Time) error 
 		var summed Counted
 		found := 0
 		for _, j := range targets {
-			err := each(j, schema, now, func(store *Store) error {
+			err := read(j, schema, now, func(store counter) error {
 				measure := func() (Counted, error) { return store.Measure(fs.Arg(1), fs.Arg(2), *stat, fs.Args()[3:]...) }
 				if *ratio != "" {
 					measure = func() (Counted, error) { return store.Ratio(fs.Arg(1), fs.Arg(2), *ratio, fs.Args()[3:]...) }
@@ -928,6 +953,14 @@ func runReport(schema Schema, flags []string, out *bytes.Buffer, stderr *errOut,
 		}
 	}
 	return nil
+}
+
+// read는 j가 저널이면 열어서, 질의 API면 그대로 fn에 넘긴다.
+func read(j journal, schema Schema, now time.Time, fn func(counter) error) error {
+	if j.api != nil {
+		return fn(j.api)
+	}
+	return each(j, schema, now, func(store *Store) error { return fn(store) })
 }
 
 // each는 저널 하나를 열어 fn을 돌리고 닫는다.

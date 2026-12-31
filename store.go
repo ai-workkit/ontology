@@ -645,24 +645,9 @@ func (st *Store) tally(typ, columns, stat, match string, conditions []string) (C
 			return Counted{}, err
 		}
 	}
-	c := Counted{Columns: strings.Split(columns, ",")}
-	names := make([]string, len(c.Columns))
-	for i, column := range c.Columns {
-		name, unit, grouped := strings.Cut(column, ":")
-		if !slices.Contains(o.fields(), name) {
-			return Counted{}, fmt.Errorf("%s에 열 %q가 없습니다 (%s)", typ, name, strings.Join(o.fields(), ", "))
-		}
-		names[i] = name
-		if !grouped {
-			continue
-		}
-		if _, known := periods[unit]; !known || !slices.Contains(o.Times, name) {
-			return Counted{}, fmt.Errorf("열 %q를 읽을 수 없습니다 (시각 속성(%s) 뒤에 :day, :week, :month)", column, strings.Join(o.Times, ", "))
-		}
-		if c.unit != "" {
-			return Counted{}, fmt.Errorf("날, 주, 달로 묶는 열은 하나만 적습니다 (%s, %s)", c.Columns[c.at], column)
-		}
-		c.unit, c.at, c.to = unit, i, period(st.now, unit)
+	c, names, err := newCounted(typ, o, columns, st.now)
+	if err != nil {
+		return Counted{}, err
 	}
 	// 열과 -stat에 쓴 파생 속성만 계산한다.
 	var derived []string
@@ -686,20 +671,7 @@ func (st *Store) tally(typ, columns, stat, match string, conditions []string) (C
 			matched[in.Key] = true
 		}
 	}
-	// 묶은 속성에 건 시각 조건이 0을 채울 구간을 정한다. 끝을 정한 조건이 없으면 지금까지다.
-	for _, f := range filters {
-		if c.unit == "" || f.time != names[c.at] {
-			continue
-		}
-		edge := time.UnixMilli(f.args[0].(int64))
-		if f.after {
-			if p := period(edge, c.unit); p.After(c.from) {
-				c.from = p
-			}
-		} else if p := period(edge.Add(-time.Millisecond), c.unit); p.Before(c.to) {
-			c.to = p
-		}
-	}
+	c.bound(names, filters)
 	for _, in := range items {
 		values := make([]string, len(names))
 		for i, name := range names {
@@ -735,6 +707,47 @@ func (st *Store) tally(typ, columns, stat, match string, conditions []string) (C
 	}
 	c.tallies = merge(c.tallies)
 	return c, nil
+}
+
+// newCounted는 쉼표로 나눈 columns로 셀 빈 결과와, 묶음 단위를 뗀 열의 이름이다.
+func newCounted(typ string, o Object, columns string, now time.Time) (Counted, []string, error) {
+	c := Counted{Columns: strings.Split(columns, ",")}
+	names := make([]string, len(c.Columns))
+	for i, column := range c.Columns {
+		name, unit, grouped := strings.Cut(column, ":")
+		if !slices.Contains(o.fields(), name) {
+			return Counted{}, nil, fmt.Errorf("%s에 열 %q가 없습니다 (%s)", typ, name, strings.Join(o.fields(), ", "))
+		}
+		names[i] = name
+		if !grouped {
+			continue
+		}
+		if _, known := periods[unit]; !known || !slices.Contains(o.Times, name) {
+			return Counted{}, nil, fmt.Errorf("열 %q를 읽을 수 없습니다 (시각 속성(%s) 뒤에 :day, :week, :month)", column, strings.Join(o.Times, ", "))
+		}
+		if c.unit != "" {
+			return Counted{}, nil, fmt.Errorf("날, 주, 달로 묶는 열은 하나만 적습니다 (%s, %s)", c.Columns[c.at], column)
+		}
+		c.unit, c.at, c.to = unit, i, period(now, unit)
+	}
+	return c, names, nil
+}
+
+// bound는 묶은 속성에 건 시각 조건으로 0을 채울 구간을 정한다. 끝을 정한 조건이 없으면 지금까지다.
+func (c *Counted) bound(names []string, filters []filter) {
+	for _, f := range filters {
+		if c.unit == "" || f.time != names[c.at] {
+			continue
+		}
+		edge := time.UnixMilli(f.args[0].(int64))
+		if f.after {
+			if p := period(edge, c.unit); p.After(c.from) {
+				c.from = p
+			}
+		} else if p := period(edge.Add(-time.Millisecond), c.unit); p.Before(c.to) {
+			c.to = p
+		}
+	}
 }
 
 // durations는 두 시각의 차이를 재는 단위다. d는 24시간이다. 기다린 길이는 흐른 시간이라 서머타임이 바뀐 날도 24시간으로 센다.

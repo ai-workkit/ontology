@@ -67,7 +67,7 @@
   - 양 끝이 같은 유형인 링크(`calls`)는 `from`에서 `to`로 건넘. 반대쪽은 `follow`의 `reverse`로 물음
   - 한 번만 건넘. `Repo.Team.name=a`는 오류
 
-CLI와 다른 점
+저널을 읽는 CLI(`-d`)와 다른 점. `-api`는 API의 규칙을 따름
 
 | 조건 | CLI(저널) | API |
 |---|---|---|
@@ -203,6 +203,23 @@ bot-approval이 `close_issue`를 누를 때 소유 팀을 찾으려고 읽음. �
 - `stale`은 위와 같은 규칙. `Issue`는 1시간의 두 배라 늘 참이나 거짓임
 - `issue_in`이 둘 이상이면 저장소를 하나로 정하지 못해 503
 
+## CLI의 `-api`
+
+`ontology -api <주소> list|count`는 저널 대신 이 API를 읽고 저널과 같은 표, `-json`, `-csv`를 냄. 코드는 `cmd_api.go`
+
+| 환경 변수 | 값 |
+|---|---|
+| `ONTOLOGY_SUBJECT` | 묻는 사람. `person:<ID>` |
+| `ONTOLOGY_API_KEY_FILE` | `ontology-ui`의 키 하나(16진 64자)를 적은 파일 |
+| `TZ` | 이 기계의 시간대 이름을 알 수 없을 때만. API에 `time_zone`으로 보냄 |
+
+- **키를 사람에게 나눠 주지 않음.** 이 키를 가진 쪽은 아무 사람의 권한으로 물을 수 있음(아래 「한계」). 이미 키를 가진 화면 서버의 환경에서만 씀. 사람마다 자기 권한으로 쓰게 하려면 로그인으로 받은 신분을 API가 확인해야 하고, 아직 없음
+- 주소는 `https`이고 루프백만 `http`. 서명한 요청이 다른 곳으로 가지 않게 리다이렉트를 따라가지 않음
+- 종류와 속성은 빌드할 때의 `types/`. 서버의 정의와 달라 속성이 빠져 있으면 오류
+- `list`는 한 번에 1만 개까지. 넘으면 API의 `too_many_objects`가 오류로 나옴
+- `count`의 많은 순서와 0인 묶음은 CLI가 채움. `-wide`, `-share`, `-ratio`, `-delta`, `-fail`도 저널과 같음. `-ratio`는 두 번 물어 그 사이 바뀐 객체가 어긋날 수 있음
+- `-stat`, `show`, `q`, `act`, `report`는 저널에만 있음. `@이름`, 파생 속성, 계산 속성은 `schema.yaml`의 것이라 `-api`에서는 없는 이름임
+
 ## 설정
 
 | 환경 변수 | 값 |
@@ -255,6 +272,7 @@ bot-approval이 `close_issue`를 누를 때 소유 팀을 찾으려고 읽음. �
 | 가림 속성 | 조건에서 가림 표지를 보지 않음 | `TestQueryRefusesPlan` |
 | 가림 속성 | `Commit.author_login`이나 `PullRequest.author`의 `pii`를 빼고 권한 SQL을 다시 만듦 | `TestQueryRefusesPlan`, `TestQueryPostgres/작성자_로그인`, `authz`의 `가림_속성` |
 | 사람만 | `person:` 확인을 지움 | `TestQuerySubjectIsPerson` |
+| 저널과 `-api`의 결과가 같음 | 0인 묶음, 순서, 시간대, 빈 값 가운데 하나를 다르게 함 | `TestCLIMatchesAPI`(`api/cli_postgres_test.go`) |
 
 - 정책과 `Subject.Filter`가 같은 규칙이라 하나만 빼면 나머지가 걸러 DB 테스트의 결과는 그대로임. 그래서 문장을 보는 `TestQueryPlanFilters`를 따로 둠. 정책은 `authz`의 테스트가 봄
 
