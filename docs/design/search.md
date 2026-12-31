@@ -2,7 +2,7 @@
 
 - 이슈: #30. 근거: ADR-0003, `architecture.md` 「저장소」
 - 검색 색인은 Postgres에서 다시 만드는 파생 색인임. 원본도 권한의 기준도 Postgres임
-- 코드: `search/`(색인기, 찾기, 엔진 인터페이스), `search/searchtest`(가짜 엔진과 엔진이 지킬 계약), `migrations/0036_search_outbox.sql`, `migrations/0037_search_grants.sql`
+- 코드: `search/`(색인기, 찾기, 엔진 인터페이스), `search/searchtest`(가짜 엔진과 엔진이 지킬 계약), `migrations/0036_search_outbox.sql`, `migrations/0037_search_outbox_access.sql`
 
 | 조각 | 상태 |
 |---|---|

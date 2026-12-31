@@ -270,6 +270,14 @@ func testPrivileges(t *testing.T, set defs.Set) {
 		allow("ontology_sync_botrun", "SELECT", "bot_run_span", column)
 		allow("ontology_sync_botrun", "INSERT", "bot_run_span", column)
 	}
+	// 색인기. 아웃박스에 넣는 것은 트리거뿐임
+	allow("ontology_derive", "DELETE", "search_outbox", "*")
+	for _, column := range []string{"object_id", "kind", "seq", "queued_at", "attempts", "due_at"} {
+		allow("ontology_derive", "SELECT", "search_outbox", column)
+	}
+	for _, column := range []string{"attempts", "due_at"} {
+		allow("ontology_derive", "UPDATE", "search_outbox", column)
+	}
 	for table, columns := range map[string][]string{
 		"endpoint_hour":   {"window_start"},
 		"endpoint_window": {"service", "method", "route", "window_start", "revision", "request_count", "error_count", "p50_ms", "p99_ms"},

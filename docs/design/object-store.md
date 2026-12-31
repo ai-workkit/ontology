@@ -32,7 +32,7 @@
 | `migrations/0033_grants.sql` | `Thread`의 새 열의 권한 |
 | `sql/grants.sql` | 지금 정의의 권한과 행 보안의 정책 전체. PR에서 권한의 차이를 읽는 자리 |
 | `migrations/0036_search_outbox.sql` | 검색 색인에 반영할 객체의 표 `search_outbox`와 색인하는 유형의 트리거. `search.md` |
-| `migrations/0037_search_grants.sql` | 색인기(`ontology_derive`)가 아웃박스를 읽고 지우는 권한 |
+| `migrations/0037_search_outbox_access.sql` | 색인기(`ontology_derive`)가 아웃박스를 읽고 지우는 권한 |
 | `store/objects.go`, `cmd/grants-gen` | 정의에서 `sql/grants.sql`을 만듦 |
 | `actionlog/`, `cmd/action-log` | 연쇄를 검사하는 패키지와 명령 |
 | `worm/` | 연쇄의 일일 내보내기와 본문 백업. `worm-export.md` |
