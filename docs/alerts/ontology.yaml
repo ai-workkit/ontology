@@ -136,8 +136,8 @@ groups:
             sum by (source, type) (increase(ontology_reconcile_runs_total{result="ok", type=~"CheckRun|Deploy|Incident|Issue|PullRequest"}[3h])) == 0
             and sum by (source, type) (ontology_reconcile_runs_total{result="ok", type=~"CheckRun|Deploy|Incident|Issue|PullRequest"} offset 3h)
           ) or (
-            sum by (source, type) (increase(ontology_reconcile_runs_total{result="ok", type=~"Commit|Repo"}[18h])) == 0
-            and sum by (source, type) (ontology_reconcile_runs_total{result="ok", type=~"Commit|Repo"} offset 18h)
+            sum by (source, type) (increase(ontology_reconcile_runs_total{result="ok", type=~"Commit|Repo|Service"}[18h])) == 0
+            and sum by (source, type) (ontology_reconcile_runs_total{result="ok", type=~"Commit|Repo|Service"} offset 18h)
           )
           or absent(ontology_reconcile_runs_total)
         for: 15m

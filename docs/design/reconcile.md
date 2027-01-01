@@ -17,6 +17,7 @@ go run ./cmd/collector reconcile   # 예약을 만들고 계속 실행
 |---|---|---|---|
 | `github` | `Repo`, `Commit` | 6시간 | 아래 「GitHub」 |
 | `github` | `PullRequest`, `CheckRun` | 1시간 | 아래 「GitHub」 |
+| `catalog` | `Service` | 6시간 | 저장소마다 `service.yaml`을 다시 읽음(`collect-catalog.md`) |
 | `issue` | `Issue` | 1시간 | `collect-issue.md` 「재대조」 |
 | `alert` | `Alert` | 15분 | `collect-ops.md` 「재대조」 |
 | `opsboard` | `Alert` | 15분 | `collect-ops.md` 「ops-board의 알림」 |
@@ -38,6 +39,7 @@ go run ./cmd/collector reconcile   # 예약을 만들고 계속 실행
 | `Repo` | 지워지지 않은 것 전부 |
 | `PullRequest` | 열린 것 |
 | `CheckRun` | 끝나지 않은 것 |
+| `Service` | 지워지지 않은 서비스가 있는 저장소의 파일 |
 | `PullRequest`, `Commit`, `CheckRun` | 저장소와 표지가 다른 것, 저장소가 지워진 것, 저장소가 돌아왔는데 지워진 채인 것 |
 
 - 1이 실패하면 2와 3을 하지 않음. 일부만 읽은 목록으로는 없는 객체를 가릴 수 없음

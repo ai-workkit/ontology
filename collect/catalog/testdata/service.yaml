@@ -1,0 +1,9 @@
+# 저장소의 맨 위에 두는 서비스 카탈로그의 예
+api_version: catalog.v1
+services:
+  - name: checkout
+    tier: 1
+    runtime: go
+    deploy_target: seoul-1
+    slo_ref: docs/slo/checkout.md
+  - name: checkout-worker

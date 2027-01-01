@@ -202,7 +202,7 @@ branches:
 
 - `fingerprint`와 `fired_ms`는 객체 ID `alert:<지문>/<울린 시각의 유닉스 밀리초>`의 두 부분. 같은 지문도 울릴 때마다 다른 알림이고, 프록시가 `/`를 보내지 못해 나눠 받음
 - 없는 알림과 볼 수 없는 알림은 모두 빈 목록
-- 비어 있는 갈래가 「영향 없음」을 뜻하지 않음. 지금은 `calls`와 `service_in_repo`를 쓰는 수집기가 없어 `callers`, `calling_services`, `teams`가 늘 빔. `Service`를 쓰는 수집기도 없어 손으로 넣지 않으면 `services`와 그 뒤의 `deploys`, `pull_requests`도 빔
+- 비어 있는 갈래가 「영향 없음」을 뜻하지 않음. `calls`를 쓰는 수집기가 아직 없어 `callers`와 `calling_services`가 늘 빔. 저장소에 `service.yaml`이 없는 서비스는 `services`와 그 뒤의 `deploys`, `pull_requests`, `teams`에 나오지 않음(`collect-catalog.md`)
 - 1,000개를 넘으면 422. `hops`를 줄여 다시 부름
 - 배포의 6시간은 `domain-ontology.md` 「영향 범위 추적」의 값
 
@@ -223,7 +223,7 @@ branches:
 - `teams`의 순서는 소유한 저장소의 수. 수가 같으면 저장소를 소유한 팀이 문서의 담당 팀보다 앞
 - `path_teams`는 문서가 그 경로를 바꾸는지 보지 않음. 부르는 봇이 문서와 `pattern`을 견줌
 - PR을 쓴 사람은 코드를 최근에 만진 사람이지 담당자가 아님. 봇은 근거와 함께 후보로만 보여 줌
-- 빈 갈래가 「담당이 없음」을 뜻하지 않음. 지금은 `Service`와 `service_in_repo`를 쓰는 수집기가 없어 문서가 저장소를 바로 언급해야 `repos`가 나오고, 부르는 사람이 볼 수 없는 저장소도 빠짐
+- 빈 갈래가 「담당이 없음」을 뜻하지 않음. 저장소에 `service.yaml`이 없는 서비스는 객체가 없어(`collect-catalog.md`) 문서가 저장소를 바로 언급해야 `repos`가 나오고, 부르는 사람이 볼 수 없는 저장소도 빠짐
 
 ### 만들지 못한 것
 

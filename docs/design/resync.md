@@ -43,6 +43,7 @@ TEMPORAL_ADDRESS=<주소> TEMPORAL_NAMESPACE=ontology go run . resync PullReques
 
 - `Alert`, `CheckRun`, `Commit`, `Deploy`, `Incident`, `Issue`, `PullRequest`, `Repo`
 - `Person`, `Team`, `Unit`, `Endpoint`는 `collector idp`와 `collector endpoint`가 매번 전체를 읽음
+- `Service`는 재대조가 6시간마다 모든 저장소의 파일을 다시 읽음. 바로 고치려면 `temporal schedule trigger --schedule-id reconcile-catalog-Service`
 - `IpBlock`은 액션이, `BotRun`은 OTLP가 씀. 다시 읽을 출처가 없음
 
 ## 실패

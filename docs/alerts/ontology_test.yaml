@@ -192,6 +192,7 @@ tests:
       - {series: 'ontology_reconcile_runs_total{source="alert",type="Alert",result="failed"}', values: '0+1x1500'}
       - {series: 'ontology_reconcile_runs_total{source="issue",type="Issue",result="ok"}', values: '0 1x1500'}
       - {series: 'ontology_reconcile_runs_total{source="github",type="Repo",result="ok"}', values: '0 1x1500'}
+      - {series: 'ontology_reconcile_runs_total{source="catalog",type="Service",result="ok"}', values: '0 1x1500'}
     alert_rule_test:
       - {eval_time: 59m, alertname: OntologyReconcileStopped, exp_alerts: []}
       - eval_time: 62m
@@ -213,6 +214,8 @@ tests:
         exp_alerts:
           - exp_labels: {severity: ticket, source: alert, type: Alert}
             exp_annotations: {summary: "재대조 alert Alert: 주기의 세 배가 지나도록 한 번도 끝나지 않음. 놓친 이벤트가 고쳐지지 않는 상태"}
+          - exp_labels: {severity: ticket, source: catalog, type: Service}
+            exp_annotations: {summary: "재대조 catalog Service: 주기의 세 배가 지나도록 한 번도 끝나지 않음. 놓친 이벤트가 고쳐지지 않는 상태"}
           - exp_labels: {severity: ticket, source: github, type: Repo}
             exp_annotations: {summary: "재대조 github Repo: 주기의 세 배가 지나도록 한 번도 끝나지 않음. 놓친 이벤트가 고쳐지지 않는 상태"}
           - exp_labels: {severity: ticket, source: issue, type: Issue}
