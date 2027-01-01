@@ -12,6 +12,7 @@ software-factory가 남긴 저널을 객체와 링크로 읽는 도구임. 읽�
 
 목차
 
+- [구조와 기술](#구조와-기술)
 - [쓰기](#쓰기)
 - [액션 제안](#액션-제안)
 - [한 주에 한 번 보는 것](#한-주에-한-번-보는-것)
@@ -19,6 +20,66 @@ software-factory가 남긴 저널을 객체와 링크로 읽는 도구임. 읽�
 - [검사](#검사)
 - [아직 없는 것](#아직-없는-것)
 - [확인한 것 (2026-12-09)](#확인한-것-2026-12-09)
+
+## 구조와 기술
+
+<!-- archdeck:figure -->
+<a href="README-diagrams/ontology-tech.svg#gh-light-mode-only"><img alt="ontology의 구조와 기술" src="README-diagrams/ontology-tech.svg"></a><a href="README-diagrams/ontology-tech.dark.svg#gh-dark-mode-only" style="display:none"><img alt="ontology의 구조와 기술" src="README-diagrams/ontology-tech.dark.svg"></a>
+
+<details><summary>dg</summary>
+
+```dg
+fig ontology-tech "ontology의 구조와 기술" box=row
+cols in sync store serve out file
+rows top mid low
+zone svc "온톨로지 서비스" kind=ours : collector pg api export
+node src       "출처"          "GitHub, Jira, Slack API" icon=org      col=in    row=top
+node inbox     "웹훅 이벤트"   "bot-runtime의 Postgres"  icon=topic    col=in    row=mid
+node otel      "봇 실행 기록"  "OTel Collector"          icon=metrics  col=in    row=low
+node collector "수집기"        "Go, Temporal Go SDK"     icon=pipeline col=sync  row=mid
+node pg        "객체 저장소"   "Postgres 18, 행 보안"    icon=storage  col=store row=mid
+node search    "검색 색인"     "OpenSearch, nori"        icon=storage  col=store row=top
+node api       "온톨로지 API"  "Go net/http, pgx"        icon=server   col=serve row=mid
+node export    "기록 내보내기" "Go, Temporal 예약"       icon=pipeline col=serve row=low
+node gate      "승인 게이트"   "bot-approval"            icon=approve  col=out   row=mid
+node worm      "감사 사본"     "S3 Object Lock"          icon=storage  col=out   row=low
+node cli       "조회 CLI"      "Go, 읽기 전용"           icon=screen   col=out   row=top
+node journal   "팩토리 저널"   "SQLite"                  icon=storage  col=file  row=top
+src -> collector "HTTP"
+inbox -> collector k=rule
+otel -> collector "OTLP"
+collector -> pg "SQL"
+pg -> search "HTTP" k=ctrl
+search -> api "HTTP" k=ctrl
+pg -> api k=rule
+pg -> export "SQL" k=rule
+export -> worm "S3 API"
+api -> gate "HTTP" k=sync
+cli -> api "HTTP" k=sync
+journal -> cli "SQL" k=rule
+legend line data "쓰기, 수집"
+legend line rule "읽기"
+legend line sync "요청"
+legend line ctrl "운영 전"
+```
+
+</details>
+<!-- /archdeck:figure -->
+
+- 점선은 코드가 있고 아직 운영에 켜지 않은 연결임.
+- 조회 CLI는 저널을 바로 읽거나(`-d`, `-C`) 온톨로지 API를 부름(`-api`).
+
+| 무엇 | 기술 | 쓰는 곳 |
+|---|---|---|
+| 언어 | Go | 전체 |
+| 객체 저장소 | Postgres 18, pgx. 행 보안과 역할별 권한 | `migrations/`, `collect/`, `api/`, `authz/` |
+| 저널 읽기 | SQLite(`modernc.org/sqlite`), 읽기 전용 | `store.go` |
+| 예약과 재시도 | Temporal Go SDK | `collect/`, `retention/`, `worm/` |
+| API | `net/http`, 봇 토큰은 JWT(`golang-jwt`) | `cmd/api`, `api/`, `authz/` |
+| 감사 사본 | S3 Object Lock, AWS SDK for Go | `worm/` |
+| 실행 기록과 지표 | OTLP/HTTP, OpenTelemetry. 경보 규칙은 Prometheus 형식 | `collect/botrun`, `telemetry/`, `docs/alerts/` |
+| 정의와 검사 | YAML, JSON Schema | `types/`, `links/`, `actions/`, `schema/`, `defs/` |
+| 검색(운영 전) | OpenSearch, 한국어 형태소 분석기 nori | `search/` |
 
 ## 쓰기
 
