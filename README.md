@@ -1413,6 +1413,7 @@ go run ./cmd/collector                   # inbox를 따라 계속 실행
 go run ./cmd/collector reconcile         # 출처마다 정해진 주기로 재대조
 go run ./cmd/collector reconcile-issue   # GitHub·Jira 이슈 전체를 저장된 것과 한 번 맞춤
 go run ./cmd/collector endpoint          # ops-board가 내보낸 시간별 지연을 한 번 반영
+go run ./cmd/collector calls             # ops-board가 내보낸 엔드포인트 사이의 호출을 한 번 반영
 ```
 
 - bot-runtime inbox의 이벤트가 가리키는 객체를 출처 API에서 다시 읽어 객체 저장소에 씀. 이벤트 본문의 값은 쓰지 않음.

@@ -44,6 +44,7 @@ tools/image/check.sh                                # 두 아키텍처를 만들
 | `/collector doc` | 위와 같음 | `DOC_EXPORT_FILE`, `DOC_REPO`, `DOC_MARKINGS` | `DOC_ROOT` | `collector-doc.md` |
 | `/collector mapped` | 위와 같음 | `MAPPING_FILE`, `MAPPING_RECORDS_FILE` | | `mapping.md` |
 | `/collector endpoint` | `ONTOLOGY_DATABASE_URL`: `ontology_sync`<br>`ONTOLOGY_DERIVE_DATABASE_URL`: `ontology_derive` | `ENDPOINT_EXPORT_DIR` | | `collector-endpoint.md` |
+| `/collector calls` | `ONTOLOGY_DATABASE_URL`: `ontology_sync` | `ENDPOINT_EXPORT_DIR` | | `collector-endpoint.md` 「호출」 |
 | `/collector reconcile-issue` | `ONTOLOGY_DATABASE_URL`: `ontology_sync` | `ISSUE_*` | | `collect-issue.md` |
 | `/collector reconcile-ops` | `ONTOLOGY_DATABASE_URL`: `ontology_sync`. `GATEWAY_BLOCKLISTS`만 있으면 필요 없음<br>`ONTOLOGY_API_DATABASE_URL`: `ontology_api`. `GATEWAY_BLOCKLISTS`가 있을 때만 | `ALERTMANAGER_*`, `INCIDENT_FILE`, `DEPLOY_FILE`, `OPSBOARD_*`, `GATEWAY_BLOCKLISTS` 가운데 하나 이상 | | `collect-ops.md` |
 | `/collector outcome` | `ONTOLOGY_OUTCOME_DATABASE_URL`: `ontology_api` | | | `outcomes.md` |

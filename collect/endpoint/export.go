@@ -17,7 +17,7 @@ import (
 )
 
 // ErrFormat은 약속한 형식이 아닌 파일. 일부만 읽지 않고 파일 전체를 거부함.
-var ErrFormat = errors.New("ops-board.endpoint_window.v1 형식이 아님")
+var ErrFormat = errors.New("ops-board와 약속한 형식이 아님")
 
 // Window는 엔드포인트 하나의 한 시간. 요청이 없던 시간에는 만들어지지 않음.
 type Window struct {
@@ -91,27 +91,30 @@ func (w windowLine) valid() bool {
 }
 
 // Read는 dir에서 이름순으로 마지막 내보내기 파일을 읽음.
-func Read(dir string) (e Export, err error) {
+func Read(dir string) (Export, error) { return readLast(dir, "endpoint-window.v1.", Decode) }
+
+func readLast[T any](dir, prefix string, decode func(io.Reader) (T, error)) (e T, err error) {
+	var none T
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return Export{}, err
+		return none, err
 	}
 	var last string
 	for _, entry := range entries {
-		if name := entry.Name(); strings.HasPrefix(name, "endpoint-window.v1.") && strings.HasSuffix(name, ".jsonl") {
+		if name := entry.Name(); strings.HasPrefix(name, prefix) && strings.HasSuffix(name, ".jsonl") {
 			last = name
 		}
 	}
 	if last == "" {
-		return Export{}, fmt.Errorf("%s에 endpoint-window.v1.*.jsonl이 없음", dir)
+		return none, fmt.Errorf("%s에 %s*.jsonl이 없음", dir, prefix)
 	}
 	f, err := os.Open(filepath.Join(dir, last))
 	if err != nil {
-		return Export{}, err
+		return none, err
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
-	if e, err = Decode(f); err != nil {
-		return Export{}, fmt.Errorf("%s: %w", last, err)
+	if e, err = decode(f); err != nil {
+		return none, fmt.Errorf("%s: %w", last, err)
 	}
 	return e, nil
 }
