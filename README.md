@@ -1,6 +1,11 @@
 # ontology
 
-software-factory가 남긴 저널을 객체와 링크로 읽는 도구임. 읽기만 함.
+봇과 사람이 다루는 업무 대상을 객체와 링크로 읽는 저장소임. 두 부분이 있음.
+
+- 조회 CLI(`ontology`): software-factory가 남긴 저널을 객체와 링크로 읽음. 저널에 쓰지 않음.
+- 온톨로지 서비스: 수집기가 GitHub, 이슈, 알림 같은 출처의 객체를 Postgres에 쓰고, API가 질의와 봇의 제안을 받음. 실행하는 법은 [검사](#검사)의 「온톨로지 API」와 「수집기」에 있음.
+
+아래 표는 CLI가 저널에서 읽는 것임.
 
 | 온톨로지의 말 | 여기서 뜻하는 것 | 지금 상태 |
 |---|---|---|
@@ -8,7 +13,7 @@ software-factory가 남긴 저널을 객체와 링크로 읽는 도구임. 읽�
 | 링크 | 한 객체의 열 값이 다른 객체의 key인 것: 실행 → 일감, 단계 → 실행, 문맥 페이지 → 실행, 그림자 병합 판정 → 실행, 점검 → 그 점검으로 만든 일감 | 있음 |
 | 액션 | 조건에 맞는 객체마다 낼 정해진 명령 | 제안만(`act`). 실행은 사람이 함 |
 
-- 무엇이 객체이고 링크인지는 `schema.yaml`에 적음(코드에는 적지 않음).
+- 무엇이 객체이고 링크인지는 `schema.yaml`에 적음(코드에는 적지 않음). 서비스의 객체와 링크는 `types/`, `links/`에 적음.
 
 목차
 
@@ -1295,14 +1300,16 @@ $ bin/ontology -d <저널> check
 
 ## 검사
 
-- main에 push할 때와 PR마다 GitHub Actions(`.github/workflows/ci.yml`)가 일곱 가지를 이 순서로 실행함.
+- main에 push할 때와 PR마다 GitHub Actions(`.github/workflows/ci.yml`)가 아홉 가지를 이 순서로 실행함.
   - `test -z "$(gofmt -l .)"`
   - `go vet ./...`
   - golangci-lint: 공식 액션(`golangci/golangci-lint-action`)으로 v2.15.0을 받아 설정 파일 없이 기본 린터로 실행함.
   - `go run . lint types`: `types/`와 `links/`의 정의를 `schema/ontology.v1.json`으로 검사함. 지금 폴더를 읽고 `-s`와 저널이 필요 없음. 이름의 원본은 `docs/design/domain-ontology.md`의 표이고 `defs/domain_test.go`가 대조함.
   - `go run ./cmd/migrate-gen -check -base HEAD^1`: 정의 차이의 SQL이 `migrations/`의 새 파일에 있는지 확인함.
   - `go test ./...`
+  - `TZ=America/Los_Angeles go test ./...`
   - `go run . lint actions`: `actions/`의 액션 유형 정의를 검사함.
+  - `tools/alerts.sh`: `docs/alerts/`의 경보 규칙을 promtool로 검사하고 울리는 사례와 울리지 않는 사례를 실행함.
 - 다른 작업(`migrate`)은 Postgres 18에서 `go test -p 1 -tags integration ./migrate/... ./store/... ./actionlog/... ./collect/... ./cmd/collector/... ./worm/... ./authz/... ./retention/... ./api/... ./rules/... ./search/...`를 실행함.
   - 서버는 TLS를 켜야 함. `bot-migrate`가 `PGSSLMODE=verify-full`만 받아서 `tools/postgres-tls.sh <컨테이너> <폴더>`로 시험용 인증서를 켜고 `PGHOST=127.0.0.1`, `PGPORT`, `PGSSLMODE=verify-full`, `PGSSLROOTCERT=<폴더>/server.crt`를 줌. 로컬에서도 같음.
   - `-p 1`: `store`, `actionlog`, `collect`의 패키지들, `cmd/collector`, `worm`, `authz`, `retention`, `api`, `search`가 같은 서버에 같은 이름의 DB와 역할을 만들어 패키지를 하나씩 실행함.
@@ -1505,7 +1512,7 @@ go run ./cmd/indexer reindex   # 색인을 처음부터 다시 만듦
   - `-bots <폴더>`는 `proposers.bots`를 `<봇 id>/bot.yaml`의 `actions`와 대조함. 병합 키(`<<`)나 `!!merge` 태그를 붙인 키가 들었거나 YAML 문서가 둘 이상인 `bot.yaml`은 오류임.
   - 주지 않은 대조는 마지막 줄에 `대조하지 않음:`으로 적음.
 - `actions/`에는 첫 액션 유형 다섯(`block_ip`, `post_review_comment`, `create_issue`, `promote_deploy`, `mute_alert`)과 각 되돌리기 액션 다섯, 뒤에 더한 `open_pr`이 있음.
-  - CI의 마지막 단계가 `go run . lint actions`임. bot-guard의 핸들러와 봇 정의가 아직 일부만 있어 대조하지 않음.
+  - CI가 `go run . lint actions`를 실행함. bot-guard의 핸들러와 봇 정의가 아직 일부만 있어 대조하지 않음.
   - `defs/actions_test.go`가 액션마다 버전 해시를 고정함. 정의 파일을 고치면 그 값도 함께 고침.
 - 검증 규칙 함수의 Go 구현은 `rules/`, 판정 사례는 `testdata/rules/vectors.json`에 있음.
   - 등록한 규칙 22개를 모두 구현함. `check_run_passed`는 견줄 digest가 `CheckRun`에 없어 늘 거부하므로 `promote_deploy`는 제안할 수 없음.
@@ -1547,12 +1554,15 @@ go run ./cmd/grants-gen > sql/grants.sql        # 역할별 권한. 바뀌었으
 
 ## 아직 없는 것
 
+저널을 읽는 CLI에 없는 것임.
+
 - 액션의 실행
   - `act`는 명령 줄을 찍기만 함.
   - 일감을 `ready`로 올리거나 실행을 다시 시키는 일은 software-factory의 명령과 일감 창구에서 사람이 함.
   - 확인을 받고 실행하기, 실행 기록, 매개변수를 받는 액션도 없음.
-- 저널 밖의 객체: 검토 요청(PR), 점검, llm-wiki의 페이지
+- 저널 밖의 객체: 검토 요청(PR), 커밋의 체크(CI), llm-wiki의 페이지
   - 검토 요청은 실행의 `url` 속성으로, 페이지는 문맥 페이지의 `page` 속성으로만 보임.
+  - 서비스에는 수집기가 쓰는 `PullRequest`, `CheckRun`, `Doc`이 있고 `-api`의 `list`, `count`로 읽음.
 - 프로젝트를 건너는 링크
   - `-C`는 저널마다 같은 조회를 돌려 이어 보여 줄 뿐임.
 - 프로젝트별 수와 합친 수를 한 번에 내기, 해 단위로 묶어 세기, `-wide`의 합계 칸, 전체 합이나 칸의 합에 대한 비율, 소수 자리 백분율.
