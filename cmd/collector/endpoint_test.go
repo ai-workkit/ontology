@@ -12,10 +12,13 @@ func TestRunEndpoint_RejectsBadSetup(t *testing.T) {
 		dir, objects, want string
 		code               int
 	}{
-		"모르는 인자":   {[]string{"endpoint", "all"}, "exports", unreachable, "모르는 인자", 2},
-		"폴더 설정 없음": {[]string{"endpoint"}, "", unreachable, "ENDPOINT_EXPORT_DIR가 비어 있음", 1},
-		"주소 없음":    {[]string{"endpoint"}, "exports", "", "ONTOLOGY_DATABASE_URL가 비어 있음", 1},
-		"닿지 않는 DB": {[]string{"endpoint"}, "exports", unreachable, "ONTOLOGY_DATABASE_URL", 1},
+		"모르는 인자":          {[]string{"endpoint", "all"}, "exports", unreachable, "모르는 인자", 2},
+		"폴더 설정 없음":        {[]string{"endpoint"}, "", unreachable, "ENDPOINT_EXPORT_DIR가 비어 있음", 1},
+		"주소 없음":           {[]string{"endpoint"}, "exports", "", "ONTOLOGY_DATABASE_URL가 비어 있음", 1},
+		"calls의 모르는 인자":   {[]string{"calls", "all"}, "exports", unreachable, "모르는 인자", 2},
+		"calls의 폴더 설정 없음": {[]string{"calls"}, "", unreachable, "ENDPOINT_EXPORT_DIR가 비어 있음", 1},
+		"calls의 주소 없음":    {[]string{"calls"}, "exports", "", "ONTOLOGY_DATABASE_URL가 비어 있음", 1},
+		"닿지 않는 DB":        {[]string{"endpoint"}, "exports", unreachable, "ONTOLOGY_DATABASE_URL", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("ENDPOINT_EXPORT_DIR", c.dir)

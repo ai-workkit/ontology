@@ -85,7 +85,7 @@ ai-workkit이 다루는 업무 대상을 객체 유형과 링크 유형으로 �
 | `path_owned_by` | Repo → Team (N:M, 경로 단위, 속성 `pattern`) | CODEOWNERS | `source:github` |
 | `service_in_repo` | Service → Repo (N:1) | `service.yaml` 위치 | `source:catalog` |
 | `endpoint_of` | Endpoint → Service (N:1) | OTel `service.name` | `source:ops_board` |
-| `calls` | Endpoint → Endpoint (N:M, 속성 `calls_per_h`, `p50_ms`) | OTel servicegraph | `source:ops_board` |
+| `calls` | Endpoint → Endpoint (N:M, 속성 `calls_per_h`, `p50_ms`) | OTel trace. ops-board가 짝을 맞춰 내보냄(`collector-endpoint.md` 「호출」) | `source:ops_board` |
 | `pr_in` | PullRequest → Repo (N:1) | GitHub | `source:github` |
 | `pr_contains` | PullRequest → Commit (1:N) | GitHub | `source:github` |
 | `pr_fixes` | PullRequest → Issue (N:M) | PR 본문 키, Jira 개발 패널 | `source:github` |
@@ -186,7 +186,7 @@ downstream: E <-calls*1..4- Endpoint -endpoint_of-> Service -service_in_repo-> R
 ```
 
 - `calls` 역방향 4단계까지는 Postgres 재귀 질의로 충분하다(architecture.md 「저장소」). 단계 상한은 API가 강제한다
-- 저장된 질의 `impact`로 있다. 서비스에 건 알림과 갈래마다의 뜻은 `stored-queries.md` 「영향 범위」. `calls`를 쓰는 수집기가 아직 없어 부르는 쪽은 빈다
+- 저장된 질의 `impact`로 있다. 서비스에 건 알림과 갈래마다의 뜻은 `stored-queries.md` 「영향 범위」. `calls`는 `collector calls`, `service_in_repo`는 저장소의 `service.yaml`에서 온다
 - 결과에 각 Service의 담당 Team과 온콜 정보를 붙여 알릴 대상을 정한다
 
 ### 업무 보드

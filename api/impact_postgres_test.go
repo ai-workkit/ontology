@@ -194,4 +194,5 @@ var impactTests = map[string]func(storedEnv){
 	"영향_범위의_고리":        testImpactCycle,
 	"영향_범위의_볼_수_없는_객체": testImpactHidden,
 	"영향_범위의_상한":        testImpactLimit,
+	"영향_범위의_수집":        testImpactCollected,
 }

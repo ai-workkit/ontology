@@ -1,6 +1,6 @@
-# ops-board 집계에서 Endpoint 반영
+# ops-board 집계에서 Endpoint와 호출 반영
 
-- 이슈: #19. 근거: ADR-0003, `domain-ontology.md`의 `Endpoint`와 `endpoint_of`
+- 이슈: #19, 호출은 #173. 근거: ADR-0003, `domain-ontology.md`의 `Endpoint`와 `endpoint_of`
 - 코드: `collect/endpoint`, `cmd/collector/endpoint.go`, `migrations/0008_endpoint_window.sql`
 - 파일 형식과 읽는 규칙은 ops-board `docs/design/tasks/ops-board-2.md`, 전달 방법은 같은 저장소 `docs/design/v0.1.md` #24의 계약임
 
@@ -63,6 +63,42 @@ go run ./cmd/collector endpoint   # 마지막 파일을 한 번 반영하고 끝
 
 라우트 템플릿이 아닌 경로는 그 줄만 뺌. ops-board의 `sketch.CheckRoute`를 그대로 씀. ops-board가 먼저 거부하므로 여기서 걸리면 그쪽의 검사가 빠진 것임. 나머지 엔드포인트까지 멈추지 않도록 파일은 받고 종료 코드로 알림
 
+## 호출
+
+```sh
+go run ./cmd/collector calls   # 마지막 호출 파일을 링크 calls에 한 번 반영하고 끝남. endpoint 다음에 실행함
+```
+
+- 같은 폴더의 `endpoint-calls.v1.*.jsonl`을 읽음. 형식은 ops-board `docs/design/tasks/ops-board-107.md`의 계약임
+- 환경 변수는 `ENDPOINT_EXPORT_DIR`과 `ONTOLOGY_DATABASE_URL`. `ontology_derive`의 접속은 쓰지 않음
+- `endpoint`와 명령을 나눈 이유: 호출 파일을 내보내지 않는 옛 ops-board에서도 `endpoint`가 그대로 돌고, 종료 코드로 둘을 구별함
+
+| 항목 | 값 |
+|---|---|
+| 방향 | 부르는 엔드포인트 → 불리는 엔드포인트 |
+| `calls_per_h`, `p50_ms` | 호출이 있던 마지막 창의 `call_count`와 `p50_ms`. 샘플링하는 서비스에서는 실제보다 적음 |
+| `source_version` | 그 창의 끝에 `revision` - 1을 나노초로 더한 값. 같은 창은 `revision`이 큰 쪽이 남음 |
+| `observed_at` | 그 짝이 있던 마지막 파일의 `as_of` |
+
+- 파일에 줄이 없다고 지우지 않음. 마지막 호출이 14일보다 오래되고 그 14일을 `endpoint`가 모두 읽었을 때만 끊긴 것으로 보고 지움. 읽지 않은 시간이 있으면 남기고 출력의 `waiting`에 셈
+- 14일은 파일에서 span을 받은 마지막 창부터 거꾸로 셈. ops-board에 span이 오지 않는 동안에는 시간이 지난 것으로 보지 않음
+- 한쪽 `Endpoint`가 아직 없는 링크는 질의에 나오지 않다가 `endpoint`가 그 객체를 쓰면 나옴
+- 출력의 `incomplete_hours`는 빠진 호출이 있다고 ops-board가 적은 창의 수. 0이 아니면 없는 호출을 「부르지 않음」으로 읽을 수 없음
+
+| 종료 코드 1과 함께 나오는 말 | 쓴 것 | 할 일 |
+|---|---|---|
+| `endpoint-calls.v1.*.jsonl이 없음` | 없음 | ops-board를 호출을 내보내는 버전으로 올림 |
+| `모든 창에 받은 span이 없음` | 없음 | ops-board에 trace가 오는지 봄 |
+| `라우트 템플릿이 아닌 경로를 뺌`, `형식이 아님`, `as_of ...가 DB의 시각보다 늦음` | 위 「실행」의 표와 같음 | 같음 |
+
+- 파일을 거부하는 기준은 아래에 더해 창의 합(`received_spans`와 나머지 칸, `matched_calls`와 줄의 `call_count`)이 다를 때
+- 호출이 달라질 때마다 이전 값이 `link_calls_history`에 한 줄씩 쌓임. 많으면 짝마다 한 시간에 하나
+
+한계
+
+- 14일에 한 번보다 드문 호출은 지워졌다가 다시 호출될 때 생김
+- 호출 파일만 14일 넘게 오지 않다가 다시 오면, 그 사이를 `endpoint`가 읽었으므로 아직 다시 보지 못한 호출까지 지움. 다음 호출 때 생김
+
 ## 크기
 
 2026-12-24에 노트북의 Postgres 18.7에서 엔드포인트 2,000개(ops-board의 창당 상한), 모든 시간에 요청이 있는 무작위 값으로 잼
@@ -83,7 +119,7 @@ go run ./cmd/collector endpoint   # 마지막 파일을 한 번 반영하고 끝
 |---|---|
 | 1시간 예약, 공유 볼륨, 종료 코드의 티켓 경보 | 없음. bot-deploy에 더해야 함 |
 | ops-board가 멈춘 것의 경보. 이 명령은 옛 파일을 다시 읽고 0으로 끝남. `observed_at`과 출력의 `as_of`가 멈춤 | #37 |
-| `calls`(servicegraph) | 없음. ops-board가 아직 내보내지 않음 |
+| 호출 파일의 골든을 `go.mod`의 ops-board와 대조하는 테스트. 호출을 내보내는 버전(ops-board#107)으로 `go.mod`를 올릴 때 더함 | #173 |
 
 ## 확인
 
@@ -98,5 +134,9 @@ go run ./cmd/collector endpoint   # 마지막 파일을 한 번 반영하고 끝
 | 요청이 끊긴 엔드포인트의 오래된 창을 뺌 | `14일이_지난_창` |
 | 빠진 시간을 알림 | `읽지_않은_시간` |
 | 앞선 시계의 파일 거부 | `앞선_시계` |
+| 호출: 형식이 다른 파일과 맞지 않는 합 | `TestDecodeCalls_Rejects` |
+| 호출: 옛 파일이나 작은 `revision`으로 되돌아가지 않음 | `호출을_다시_계산` |
+| 호출: 못 본 것을 끊긴 것으로 보지 않음 | `끊긴_호출`, `쓰지_않는_호출_파일` |
+| 카탈로그와 호출로 영향 범위를 채움 | `api`의 `영향_범위의_수집` |
 
 이름만 적은 것은 `collect/endpoint/postgres_test.go`의 `TestPostgres` 아래에 있음. 골든 파일은 ops-board의 `export/testdata/endpoint-window.v1.golden.jsonl`이고 `TestOpsBoardGolden`이 `go.mod`의 버전과 대조함.

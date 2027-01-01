@@ -202,7 +202,7 @@ branches:
 
 - `fingerprint`와 `fired_ms`는 객체 ID `alert:<지문>/<울린 시각의 유닉스 밀리초>`의 두 부분. 같은 지문도 울릴 때마다 다른 알림이고, 프록시가 `/`를 보내지 못해 나눠 받음
 - 없는 알림과 볼 수 없는 알림은 모두 빈 목록
-- 비어 있는 갈래가 「영향 없음」을 뜻하지 않음. `calls`를 쓰는 수집기가 아직 없어 `callers`와 `calling_services`가 늘 빔. 저장소에 `service.yaml`이 없는 서비스는 `services`와 그 뒤의 `deploys`, `pull_requests`, `teams`에 나오지 않음(`collect-catalog.md`)
+- 비어 있는 갈래가 「영향 없음」을 뜻하지 않음. `callers`와 `calling_services`는 ops-board가 짝을 맞춘 호출만 보여 줌. 계측이 없거나 샘플링에서 빠진 호출, `collector calls`가 멈춘 동안의 호출은 나오지 않음(`collector-endpoint.md` 「호출」). 응답에는 갈래가 빈 까닭이 없음. 저장소에 `service.yaml`이 없는 서비스는 `services`와 그 뒤의 `deploys`, `pull_requests`, `teams`에 나오지 않음(`collect-catalog.md`)
 - 1,000개를 넘으면 422. `hops`를 줄여 다시 부름
 - 배포의 6시간은 `domain-ontology.md` 「영향 범위 추적」의 값
 

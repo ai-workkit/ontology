@@ -31,6 +31,9 @@ var errTaken = errors.New("같은 ID의 객체가 동시에 저장됨")
 // versionFormat은 글로 비교해도 시각 순서와 같게 자릿수를 고정함.
 const versionFormat = "2006-01-02T15:04:05.000000000Z"
 
+// Version은 source_version에 적는 글.
+func Version(at time.Time) string { return at.UTC().Format(versionFormat) }
+
 // tombstone은 저장하기 전에 지워진 객체의 표지. 어느 주체도 통과하지 못해 행이 없을 때처럼 보이지 않음.
 const tombstone = "tombstone"
 
@@ -77,7 +80,7 @@ func (s *Store) Write(ctx context.Context, source string, ref Ref, observed time
 	if snap.Version.IsZero() {
 		return "", fmt.Errorf("%w: %s의 버전이 없음", ErrInvalid, ref.ID)
 	}
-	version := snap.Version.UTC().Format(versionFormat)
+	version := Version(snap.Version)
 	names := []string{"id", "source_system", "source_version", "observed_at", "markings"}
 	args := []any{ref.ID, snap.System, version, observed, snap.Markings}
 	for _, name := range slices.Sorted(maps.Keys(snap.Properties)) {
@@ -124,7 +127,7 @@ func (s *Store) Delete(ctx context.Context, source string, ref Ref, observed tim
 		WHERE id = $1 AND observed_at < $2 RETURNING old.valid_from <> new.valid_from`, []any{ref.ID, observed}}
 	// 버전은 Write가 받는 어느 버전보다 작음. 보이는 객체가 바뀐 것이 아니라서 RETURNING 없이 Skipped로 끝냄
 	insert := statement{`INSERT INTO ` + table + ` (id, source_system, source_version, observed_at, deleted_at, markings) VALUES ($1, $2, $3, $4, $4, $5)`,
-		[]any{ref.ID, source, time.Time{}.Format(versionFormat), observed, []string{tombstone}}}
+		[]any{ref.ID, source, Version(time.Time{}), observed, []string{tombstone}}}
 	return s.write(ctx, source, func(tx pgx.Tx) (Result, error) {
 		return put(ctx, tx, ref, update, insert)
 	})
@@ -134,7 +137,7 @@ func (s *Store) Delete(ctx context.Context, source string, ref Ref, observed tim
 // 읽은 순서를 견줄 자기 객체가 없어, 겹쳐 실행되지 않게 부르는 쪽이 잠가야 함.
 func (s *Store) WriteLinks(ctx context.Context, source, anchor string, version, observed time.Time, set LinkSet) (Result, error) {
 	return s.write(ctx, source, func(tx pgx.Tx) (Result, error) {
-		changed, err := writeLinks(ctx, tx, anchor, version.UTC().Format(versionFormat), observed, set)
+		changed, err := writeLinks(ctx, tx, anchor, Version(version), observed, set)
 		if err != nil || !changed {
 			return Same, err
 		}

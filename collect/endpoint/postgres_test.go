@@ -33,9 +33,13 @@ func TestPostgres(t *testing.T) {
 		"원시_경로":         testRawRoute,
 		"앞선_시계":         testClock,
 		"중간에_멈춤":        testInterrupted,
+		"호출의_골든_파일":     testCallsGolden,
+		"호출을_다시_계산":     testCallsRevision,
+		"끊긴_호출":         testCallsExpired,
+		"쓰지_않는_호출_파일":   testCallsRefused,
 	} {
 		t.Run(name, func(t *testing.T) {
-			pgtest.Run(t, pgtest.As("", "-c", "TRUNCATE endpoint_hour, endpoint_window, obj_endpoint, obj_endpoint_history, link_endpoint_of, link_endpoint_of_history"))
+			pgtest.Run(t, pgtest.As("", "-c", "TRUNCATE endpoint_hour, endpoint_window, obj_endpoint, obj_endpoint_history, link_endpoint_of, link_endpoint_of_history, link_calls, link_calls_history"))
 			test(t, db)
 		})
 	}
