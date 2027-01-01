@@ -1,0 +1,487 @@
+//go:build integration
+
+package search_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"ontology/authz"
+	"ontology/internal/pgtest"
+	"ontology/search"
+	"ontology/search/searchtest"
+)
+
+func TestPostgres(t *testing.T) {
+	pgtest.Deploy(t)
+	admin, derive, api := connect(t, ""), connect(t, "ontology_derive"), connect(t, "ontology_api")
+	for name, test := range map[string]func(env){
+		"트리거":         testTriggers,
+		"수집기의_쓰기":     testCollectorWrite,
+		"한_행":         testOneRow,
+		"늦은_커밋":       testLateCommit,
+		"반영하는_사이의_변경": testChangedMeanwhile,
+		"쓰는_중인_행":     testLockedRow,
+		"엔진_장애":       testOutage,
+		"문서_거부":       testRejected,
+		"두_색인기":       testTwoIndexers,
+		"접속_끊김":       testLostConnection,
+		"찾기_표지":       testFindMarkings,
+		"찾기_늦은_색인":    testFindStale,
+		"찾기_수":        testFindCounts,
+		"찾기_거부":       testFindRejects,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := env{t, admin, derive, api, &searchtest.Memory{}}
+			e.exec(`TRUNCATE obj_alert, obj_bot, obj_doc, obj_endpoint, obj_incident, obj_issue, obj_pull_request, obj_repo, obj_service, obj_team, obj_unit,
+				obj_person, link_member_of, repo_access, search_outbox`)
+			test(e)
+		})
+	}
+}
+
+type env struct {
+	*testing.T
+	admin, derive, api *pgxpool.Pool
+	engine             *searchtest.Memory
+}
+
+func connect(t *testing.T, user string) *pgxpool.Pool {
+	t.Helper()
+	config, err := pgxpool.ParseConfig("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.ConnConfig.Database = pgtest.Database
+	if user != "" {
+		config.ConnConfig.User, config.ConnConfig.Password = user, pgtest.Password
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+func (e env) exec(sql string, args ...any) {
+	e.Helper()
+	if _, err := e.admin.Exec(e.Context(), sql, args...); err != nil {
+		e.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func (e env) want(what, sql string, want ...string) {
+	e.Helper()
+	rows, err := e.admin.Query(e.Context(), sql)
+	if err != nil {
+		e.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		e.Fatal(err)
+	}
+	if !slices.Equal(got, want) {
+		e.Errorf("%s: %q, 기대값 %q", what, got, want)
+	}
+}
+
+const poll = 20 * time.Millisecond
+
+const pending = "SELECT object_id FROM search_outbox ORDER BY seq"
+
+// put은 표지와 제목이 있는 문서를 넣거나 고침.
+func (e env) put(id, title string, markings ...string) {
+	e.Helper()
+	e.exec(`INSERT INTO obj_doc (id, source_system, source_version, observed_at, markings, title) VALUES ($1, 'test', '1', now(), $2, $3)
+		ON CONFLICT (id) DO UPDATE SET title = excluded.title, markings = excluded.markings`, id, append([]string{}, markings...), title)
+}
+
+func (e env) indexer() *search.Indexer {
+	x := search.NewIndexer(e.derive, e.engine, slog.New(slog.DiscardHandler))
+	x.SetPoll(poll)
+	return x
+}
+
+// step은 한 묶음을 반영함.
+func (e env) step() (n int, err error) {
+	e.Helper()
+	conn, err := e.derive.Acquire(e.Context())
+	if err != nil {
+		e.Fatal(err)
+	}
+	defer conn.Release()
+	return e.indexer().Step(e.Context(), conn.Conn())
+}
+
+func (e env) index(want int) {
+	e.Helper()
+	if n, err := e.step(); err != nil || n != want {
+		e.Errorf("반영한 행 %d개, %v, 기대값 %d개", n, err, want)
+	}
+}
+
+// has는 엔진에 든 문서의 제목. 표지를 거르지 않음.
+func (e env) has(want ...string) {
+	e.Helper()
+	if got := e.engine.Titles(); !slices.Equal(got, want) {
+		e.Errorf("엔진의 문서 %q, 기대값 %q", got, want)
+	}
+}
+
+// 색인하는 속성, 표지, 삭제가 바뀔 때만 아웃박스에 적힘.
+func testTriggers(e env) {
+	var names []string
+	for name, k := range search.Indexed() {
+		names = append(names, k.Table)
+		e.exec("TRUNCATE search_outbox")
+		one := func(what, sql string, want ...string) {
+			e.Helper()
+			e.exec("DELETE FROM search_outbox")
+			e.exec(sql)
+			e.want(name+" "+what, "SELECT object_id || ' ' || kind FROM search_outbox", want...)
+		}
+		row := "x:1 " + k.Table
+		one("넣기", fmt.Sprintf("INSERT INTO %s (id, source_system, source_version, observed_at, markings) VALUES ('x:1', 'test', '1', now(), '{}')", k.Table), row)
+		one("색인하지 않는 값", fmt.Sprintf("UPDATE %s SET observed_at = now(), source_version = '2'", k.Table))
+		for _, column := range k.Texts {
+			one(column, fmt.Sprintf("UPDATE %s SET %s = 'a'", k.Table, column), row)
+			one(column+" 그대로", fmt.Sprintf("UPDATE %s SET %s = 'a'", k.Table, column))
+		}
+		for _, column := range append([]string{"markings"}, k.Lists...) {
+			one(column, fmt.Sprintf("UPDATE %s SET %s = '{a}'", k.Table, column), row)
+		}
+		one("삭제 표시", fmt.Sprintf("UPDATE %s SET deleted_at = now()", k.Table), row)
+		one("행 지우기", "DELETE FROM "+k.Table, row)
+	}
+	e.want("색인하지 않는 유형의 트리거", "SELECT tgrelid::regclass::text FROM pg_trigger WHERE tgfoid = 'queue_search'::regproc AND tgrelid::regclass::text <> ALL ('{"+
+		strings.Join(names, ",")+"}')")
+}
+
+// 객체를 쓰는 역할은 아웃박스의 권한이 없어도 됨.
+func testCollectorWrite(e env) {
+	tx, err := connect(e.T, "ontology_sync").Begin(e.Context())
+	if err != nil {
+		e.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(e.Context()) }()
+	if _, err := tx.Exec(e.Context(), "SET LOCAL ROLE ontology_sync_issue"); err != nil {
+		e.Fatal(err)
+	}
+	if _, err := tx.Exec(e.Context(), "INSERT INTO obj_issue (id, source_system, source_version, observed_at, markings, title) VALUES ('issue:1', 'github', '1', now(), '{}', '제목')"); err != nil {
+		e.Fatal(err)
+	}
+	if err := tx.Commit(e.Context()); err != nil {
+		e.Fatal(err)
+	}
+	e.want("수집기가 쓴 객체", pending, "issue:1")
+}
+
+func testOneRow(e env) {
+	e.put("doc:a", "처음")
+	e.exec("UPDATE search_outbox SET queued_at = '2026-01-01', attempts = 3, due_at = 'infinity'")
+	e.put("doc:b", "다른 문서")
+	e.put("doc:a", "바뀜")
+	e.want("합쳐진 행", pending, "doc:b", "doc:a")
+	e.want("첫 변경의 시각과 처음부터 다시 세는 시도", `SELECT concat_ws(' ', (queued_at = '2026-01-01')::text, attempts, (due_at <= clock_timestamp())::text)
+		FROM search_outbox WHERE object_id = 'doc:a'`, "true 0 true")
+	e.index(2)
+	e.has("바뀜", "다른 문서")
+	e.want("반영한 뒤", pending)
+	e.index(0)
+
+	e.exec("UPDATE obj_doc SET deleted_at = now() WHERE id = 'doc:a'")
+	e.exec("DELETE FROM obj_doc WHERE id = 'doc:b'")
+	e.index(2)
+	e.has()
+}
+
+// 번호를 먼저 받은 트랜잭션이 나중에 커밋해도 잃지 않음.
+func testLateCommit(e env) {
+	tx, err := e.admin.Begin(e.Context())
+	if err != nil {
+		e.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(e.Context()) }()
+	if _, err := tx.Exec(e.Context(), "INSERT INTO obj_doc (id, source_system, source_version, observed_at, markings, title) VALUES ('doc:late', 'test', '1', now(), '{}', '늦음')"); err != nil {
+		e.Fatal(err)
+	}
+	e.put("doc:early", "이름")
+	e.index(1)
+	if err := tx.Commit(e.Context()); err != nil {
+		e.Fatal(err)
+	}
+	e.index(1)
+	e.has("이름", "늦음")
+}
+
+func testChangedMeanwhile(e env) {
+	e.put("doc:a", "처음")
+	e.put("doc:b", "그대로")
+	e.engine.Before = func(context.Context, []search.Change) error { // 엔진이 답하는 동안 수집기가 기다리지 않고 씀
+		e.engine.Before = nil
+		ctx, cancel := context.WithTimeout(e.Context(), 5*time.Second)
+		defer cancel()
+		_, err := e.admin.Exec(ctx, "UPDATE obj_doc SET title = '나중' WHERE id = 'doc:a'")
+		return err
+	}
+	e.index(2)
+	e.want("그 사이에 바뀐 객체", pending, "doc:a")
+	e.index(1)
+	e.has("나중", "그대로")
+}
+
+// 반영을 마친 행을 다른 트랜잭션이 쓰고 있으면 기다리지 않고 남겨 둠.
+func testLockedRow(e env) {
+	e.put("doc:a", "처음")
+	e.put("doc:b", "그대로")
+	tx, err := e.admin.Begin(e.Context())
+	if err != nil {
+		e.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(e.Context()) }()
+	if _, err := tx.Exec(e.Context(), "UPDATE obj_doc SET title = '쓰는 중' WHERE id = 'doc:a'"); err != nil {
+		e.Fatal(err)
+	}
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(e.Context(), 5*time.Second)
+	defer cancel()
+	conn, err := e.derive.Acquire(ctx)
+	if err != nil {
+		e.Fatal(err)
+	}
+	if n, err := e.indexer().Step(ctx, conn.Conn()); err != nil || n != 2 {
+		e.Errorf("반영한 행 %d개, %v (%v)", n, err, time.Since(start))
+	}
+	conn.Release()
+	e.want("쓰는 중인 객체", pending, "doc:a")
+	if err := tx.Commit(e.Context()); err != nil {
+		e.Fatal(err)
+	}
+	e.index(1)
+	e.has("쓰는 중", "그대로")
+}
+
+func testOutage(e env) {
+	e.put("doc:a", "처음")
+	down := errors.New("연결 거부")
+	e.engine.Before = func(context.Context, []search.Change) error { return down }
+	if _, err := e.step(); !errors.Is(err, search.ErrEngine) || !errors.Is(err, down) {
+		e.Errorf("엔진의 오류 %v", err)
+	}
+	e.want("남은 행", "SELECT concat_ws(' ', object_id, attempts, (due_at <= clock_timestamp())::text) FROM search_outbox", "doc:a 0 true")
+
+	// Run은 멈추지 않고 다시 함
+	failures := 3
+	e.engine.Before = func(context.Context, []search.Change) error {
+		if failures--; failures >= 0 {
+			return down
+		}
+		return nil
+	}
+	stop := e.run()
+	e.eventually("다시 반영함", func() bool { return len(e.engine.Titles()) == 1 })
+	if err := stop(); err != nil {
+		e.Errorf("정상 종료: %v", err)
+	}
+}
+
+func testRejected(e env) {
+	e.put("doc:bad", "거부")
+	e.put("doc:good", "받음")
+	e.engine.Reject = func(c search.Change) error {
+		if c.ID == "doc:bad" {
+			return errors.New("형식 오류")
+		}
+		return nil
+	}
+	e.index(2)
+	e.has("받음")
+	e.want("미룬 행", "SELECT concat_ws(' ', object_id, attempts, (due_at > clock_timestamp())::text) FROM search_outbox", "doc:bad 1 true")
+	e.index(0)
+	e.exec("UPDATE search_outbox SET attempts = 40, due_at = now()")
+	e.index(1)
+	e.want("미루는 시간의 상한", "SELECT (due_at - clock_timestamp() BETWEEN interval '9 minutes' AND interval '10 minutes')::text FROM search_outbox", "true")
+	e.engine.Reject = nil
+	e.put("doc:bad", "고침") // 객체가 바뀌면 기다리지 않음
+	e.index(1)
+	e.has("고침", "받음")
+}
+
+func testTwoIndexers(e env) {
+	stopFirst := e.run()
+	e.put("doc:a", "첫째가 함")
+	e.eventually("첫 색인기", func() bool { return len(e.engine.Titles()) == 1 })
+	second := env{e.T, e.admin, e.derive, e.api, &searchtest.Memory{}}
+	stopSecond := second.run()
+	for n := range 30 { // 둘째가 접속한 뒤에도 이어지게 나눠 씀
+		e.put(fmt.Sprintf("doc:b%d", n), "이것도")
+		time.Sleep(poll)
+	}
+	e.eventually("첫 색인기가 계속함", func() bool { return len(e.engine.Titles()) == 31 })
+	second.has()
+	if err := stopFirst(); err != nil {
+		e.Error(err)
+	}
+	e.put("doc:c", "둘째가 이어받음")
+	e.eventually("이어받음", func() bool { return len(second.engine.Titles()) == 1 })
+	if err := stopSecond(); err != nil {
+		e.Error(err)
+	}
+}
+
+// 접속이 끊기면 잠금도 풀렸으므로 다시 잇지 않고 멈춤.
+func testLostConnection(e env) {
+	ctx, cancel := context.WithTimeout(e.Context(), 10*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- e.indexer().Run(ctx) }()
+	const held = "SELECT count(*)::text FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND a.usename = 'ontology_derive'"
+	e.eventually("잠금", func() bool {
+		var n string
+		return e.admin.QueryRow(e.Context(), held).Scan(&n) == nil && n == "1"
+	})
+	e.exec("SELECT pg_terminate_backend(pid) FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND a.usename = 'ontology_derive'")
+	if err := <-done; err == nil || ctx.Err() != nil {
+		e.Errorf("접속이 끊긴 뒤 %v", err)
+	}
+}
+
+// run은 색인기를 띄우고 멈추는 함수를 돌려줌.
+func (e env) run() (stop func() error) {
+	ctx, cancel := context.WithCancel(e.Context())
+	done := make(chan error, 1)
+	go func() { done <- e.indexer().Run(ctx) }()
+	return func() error { cancel(); return <-done }
+}
+
+func (e env) eventually(what string, ok func() bool) {
+	e.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			e.Fatalf("%s: 10초 안에 되지 않음", what)
+		}
+	}
+}
+
+// people은 표지마다 한 사람. person:a는 team:a, person:b는 team:b의 구성원.
+func (e env) people() {
+	e.Helper()
+	for _, name := range []string{"a", "b"} {
+		e.exec("INSERT INTO obj_person (id, source_system, source_version, observed_at, markings, active) VALUES ($1, 'idp', '1', now(), '{}', true)", "person:"+name)
+		e.exec("INSERT INTO obj_team (id, source_system, source_version, observed_at, markings) VALUES ($1, 'idp', '1', now(), '{}')", "team:"+name)
+		e.exec("INSERT INTO link_member_of (from_id, to_id, source_version, observed_at) VALUES ($1, $2, '1', now())", "person:"+name, "team:"+name)
+	}
+}
+
+func (e env) find(person string, r search.Request) (page search.Page, err error) {
+	e.Helper()
+	none := map[string][]string{}
+	config := authz.Config{Roles: none, Markings: none}
+	if failed := authz.NewDecider(e.api, config).As(e.Context(), person, func(tx pgx.Tx, s authz.Subject) error {
+		page, err = search.Find(e.Context(), e.engine, tx, s, r)
+		return nil
+	}); failed != nil {
+		e.Fatal(failed)
+	}
+	return page, err
+}
+
+// finds는 결과의 ID와 제목이 want이고 더 있다고 하지 않는지 봄.
+func (e env) finds(person, text string, want ...string) {
+	e.Helper()
+	page, err := e.find(person, search.Request{Text: text, Limit: 10})
+	var got []string
+	for _, r := range page.Results {
+		got = append(got, r.ID+" "+r.Title)
+	}
+	if err != nil || page.More || !slices.Equal(got, want) {
+		e.Errorf("%s의 %q: %q, 더 있음 %t, %v, 기대값 %q", person, text, got, page.More, err, want)
+	}
+}
+
+func testFindMarkings(e env) {
+	e.people()
+	e.put("doc:1", "결제 공개")
+	e.put("doc:2", "결제 a팀", "team:a")
+	e.put("doc:3", "결제 두 팀", "team:a", "team:b")
+	e.put("doc:4", "결제 보안", "security")
+	e.exec("INSERT INTO obj_pull_request (id, source_system, source_version, observed_at, markings, title) VALUES ('pr:closed#1', 'github', '1', now(), '{}', '결제 표지 빠짐')")
+	for n := 1; n > 0; {
+		var err error
+		if n, err = e.step(); err != nil {
+			e.Fatal(err)
+		}
+	}
+	e.finds("person:a", "결제", "doc:1 결제 공개", "doc:2 결제 a팀")
+	e.finds("person:b", "결제", "doc:1 결제 공개")
+	// 엔진이 표지를 전혀 거르지 않아도 새지 않음
+	e.engine.Unfiltered = true
+	e.finds("person:a", "결제", "doc:1 결제 공개", "doc:2 결제 a팀")
+	e.finds("person:b", "결제", "doc:1 결제 공개")
+}
+
+// 표지, 삭제, 제목이 바뀌었는데 색인이 아직 옛 상태임.
+func testFindStale(e env) {
+	e.people()
+	e.put("doc:1", "결제 하나")
+	e.put("doc:2", "결제 둘")
+	e.put("doc:3", "결제 셋")
+	if _, err := e.step(); err != nil {
+		e.Fatal(err)
+	}
+	e.finds("person:a", "결제", "doc:1 결제 하나", "doc:2 결제 둘", "doc:3 결제 셋")
+	e.put("doc:1", "결제 하나", "team:b")
+	e.exec("UPDATE obj_doc SET deleted_at = now() WHERE id = 'doc:2'")
+	e.put("doc:3", "새 제목")
+	e.finds("person:a", "결제", "doc:3 새 제목")
+	if _, err := e.step(); err != nil {
+		e.Fatal(err)
+	}
+	e.finds("person:a", "결제")
+	e.finds("person:b", "결제", "doc:1 결제 하나")
+}
+
+// 볼 수 없는 문서가 아무리 많아도 결과의 수와 More가 달라지지 않음.
+func testFindCounts(e env) {
+	e.people()
+	e.exec(`INSERT INTO obj_doc (id, source_system, source_version, observed_at, markings, title)
+		SELECT format('doc:%s', to_char(i, 'FM000')), 'test', '1', now(), '{}', '결제' FROM generate_series(1, 250) i`)
+	if _, err := e.step(); err != nil {
+		e.Fatal(err)
+	}
+	e.exec("UPDATE obj_doc SET markings = '{team:b}' WHERE id <> ALL ('{doc:050,doc:150,doc:250}')") // 색인은 아직 모름
+	for _, c := range []struct {
+		person string
+		limit  int
+		found  int
+		more   bool
+	}{{"person:a", 2, 2, true}, {"person:a", 3, 3, false}, {"person:a", 10, 3, false}, {"person:b", 200, 200, true}, {"person:b", 250, 250, false}} {
+		page, err := e.find(c.person, search.Request{Text: "결제", Limit: c.limit})
+		if err != nil || len(page.Results) != c.found || page.More != c.more {
+			e.Errorf("%s 상한 %d: %d개, 더 있음 %t, %v", c.person, c.limit, len(page.Results), page.More, err)
+		}
+	}
+}
+
+func testFindRejects(e env) {
+	e.people()
+	for name, r := range map[string]search.Request{"빈 말": {Limit: 1}, "0개": {Text: "a"}, "색인하지 않는 유형": {Text: "a", Limit: 1, Kinds: []string{"Person"}}} {
+		if page, err := e.find("person:a", r); err == nil || errors.Is(err, search.ErrUnavailable) {
+			e.Errorf("%s: %v, %v", name, page, err)
+		}
+	}
+	e.engine.Down = errors.New("연결 거부")
+	if _, err := e.find("person:a", search.Request{Text: "a", Limit: 1}); !errors.Is(err, search.ErrUnavailable) {
+		e.Errorf("엔진 장애: %v", err)
+	}
+}

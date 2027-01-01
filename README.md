@@ -1242,9 +1242,9 @@ $ bin/ontology -d <저널> check
   - `go run ./cmd/migrate-gen -check -base HEAD^1`: 정의 차이의 SQL이 `migrations/`의 새 파일에 있는지 확인함.
   - `go test ./...`
   - `go run . lint actions`: `actions/`의 액션 유형 정의를 검사함.
-- 다른 작업(`migrate`)은 Postgres 18에서 `go test -p 1 -tags integration ./migrate/... ./store/... ./actionlog/... ./collect/... ./cmd/collector/... ./worm/... ./authz/... ./retention/... ./api/... ./rules/...`를 실행함.
+- 다른 작업(`migrate`)은 Postgres 18에서 `go test -p 1 -tags integration ./migrate/... ./store/... ./actionlog/... ./collect/... ./cmd/collector/... ./worm/... ./authz/... ./retention/... ./api/... ./rules/... ./search/...`를 실행함.
   - 서버는 TLS를 켜야 함. `bot-migrate`가 `PGSSLMODE=verify-full`만 받아서 `tools/postgres-tls.sh <컨테이너> <폴더>`로 시험용 인증서를 켜고 `PGHOST=127.0.0.1`, `PGPORT`, `PGSSLMODE=verify-full`, `PGSSLROOTCERT=<폴더>/server.crt`를 줌. 로컬에서도 같음.
-  - `-p 1`: `store`, `actionlog`, `collect`의 패키지들, `cmd/collector`, `worm`, `authz`, `retention`, `api`가 같은 서버에 같은 이름의 DB와 역할을 만들어 패키지를 하나씩 실행함.
+  - `-p 1`: `store`, `actionlog`, `collect`의 패키지들, `cmd/collector`, `worm`, `authz`, `retention`, `api`, `search`가 같은 서버에 같은 이름의 DB와 역할을 만들어 패키지를 하나씩 실행함.
   - `migrate`: 생성한 SQL을 bot-deploy의 `bot-migrate`로 배포 셋에 나눠 적용함.
   - `store`: `migrations/`를 적용한 DB에서 이력 트리거와 역할별 권한을 확인함. 서버에 `ontology` DB와 역할을 만들었다 지우므로 버려도 되는 서버에서만 실행함.
   - `actionlog`: 같은 순서로 만든 DB에서 액션 기록의 해시 연쇄, 지우기, 검사를 확인함. 서비스 역할이 액션 기록 표를 수정·삭제하지 못하는지도 bot-deploy의 접속 권한 SQL을 기준으로 확인함.
@@ -1262,6 +1262,7 @@ $ bin/ontology -d <저널> check
   - `cmd/collector`: 설정한 출처마다 재대조가 생기는지, 수집기가 `resync`를 받는지를 확인함.
   - `collect/access`: 접근 목록의 교체와 만료, 실패했을 때 그대로 두는지, 예약을 실제 Temporal 서버에서 확인함.
   - `authz`: 표지가 빠진 비공개 객체의 거부와 사람이 통과하는 표지를 DB 함수로 확인함. 행 보안이 주체마다 통과한 표지의 객체만 보여 주는지, 요청 사이에 주체가 남지 않는지는 `ontology_api`와 `ontology_analyst`로 직접 질의해 확인함. 방 구성원 모두가 볼 수 있는지의 판정을 구성원마다 읽은 결과와 견줌. 봇은 요청자와 봇 정의의 범위에 모두 드는 객체만 읽는지를 봄.
+  - `search`: 아웃박스의 순서, 색인기의 재시도와 이어받기, 볼 수 없는 객체가 찾은 결과에 드러나지 않는지를 메모리의 가짜 검색 엔진으로 확인함.
   - `worm`: 같은 DB의 연쇄를 SeaweedFS에 내보내고 지우기를 시도하고 복원함. 저장소를 컨테이너로 띄우므로 Docker가 필요함.
   - `api`: 질의의 조건, 링크, 쪽 나눔, 상한 셋을 `ontology_api`로 접속한 처리기로 확인함. 숨은 객체를 넣기 전과 뒤의 응답이 같은지도 봄. 같은 저널을 읽은 CLI의 결과와 수집한 객체를 `-api`로 읽은 결과가 바이트까지 같은지 봄. 제안은 시험 키로 서명한 봇 토큰과 제안을 되읽는 가짜 승인 게이트로 접수, 거부의 기록, 상한, 겹친 요청, 재전송을 확인함. 실행 기록은 `ontology_edits`가 만든 객체와 링크까지 봄. 저장된 질의는 같은 키의 봇 토큰으로 이름, 상한, 표지의 거름을 봄.
   - `retention`: 월 파티션과 보관 기간의 경계, 지워진 객체의 정리, Temporal 예약을 확인함. Temporal 개발 서버는 테스트가 내려받아 띄움.
