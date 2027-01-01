@@ -29,10 +29,10 @@ import (
 
 // collect/core의 테스트와 같은 판.
 const (
-	botRuntime  = "github.com/ai-workkit/bot-runtime@4c27e2a72aa5f4de85cdb7f51dd30dca4ac831f5"
+	botRuntime  = "github.com/ai-workkit/bot-runtime@78dcc65706b7bd6ed6a7574fb15110777a1fbbc0"
 	temporalCLI = "v1.11.0"
 	inboxDB     = "ontology_resync_inbox_test"
-	inboxRole   = "inbox_resync_test"
+	inboxRole   = "bot_ontology_collector"
 )
 
 var quiet = slog.New(slog.DiscardHandler)
@@ -87,18 +87,15 @@ func (w *world) exec(t *testing.T, db *pgxpool.Pool, sql string, args ...any) {
 	}
 }
 
-// deployInbox는 bot-runtime의 마이그레이션과 지난 33일의 파티션이 있는 DB와, 수집기의 권한만 가진 역할을 만듦.
+// deployInbox는 bot-runtime의 마이그레이션과 지난 33일의 파티션이 있는 DB를 만듦. 수집기 역할의 권한은 그 마이그레이션이 준 것뿐임.
 func deployInbox(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pgtest.RuntimeRoles(t)
 	server := connect(t, "", "postgres")
 	w := &world{}
 	w.exec(t, server, "CREATE DATABASE "+inboxDB)
-	w.exec(t, server, "CREATE ROLE "+inboxRole+" LOGIN PASSWORD '"+pgtest.Password+"'")
 	t.Cleanup(func() {
-		_, dropDB := server.Exec(context.Background(), "DROP DATABASE "+inboxDB+" WITH (FORCE)")
-		_, dropRole := server.Exec(context.Background(), "DROP ROLE "+inboxRole)
-		if err := errors.Join(dropDB, dropRole); err != nil {
+		if _, err := server.Exec(context.Background(), "DROP DATABASE "+inboxDB+" WITH (FORCE)"); err != nil {
 			t.Error(err)
 		}
 	})
@@ -123,8 +120,6 @@ func deployInbox(t *testing.T) *pgxpool.Pool {
 		FOR d IN SELECT (now() AT TIME ZONE 'UTC')::date + n FROM generate_series(-33, 1) n LOOP
 			EXECUTE format('CREATE TABLE %I PARTITION OF inbox FOR VALUES FROM (%L) TO (%L)', 'inbox_' || to_char(d, 'YYYYMMDD'), d || ' 00:00:00+00', d + 1 || ' 00:00:00+00');
 		END LOOP; END $$`)
-	w.exec(t, admin, "GRANT SELECT ON inbox, inbox_cursor TO "+inboxRole)
-	w.exec(t, admin, "GRANT UPDATE (last_id) ON inbox_cursor TO "+inboxRole)
 	return admin
 }
 

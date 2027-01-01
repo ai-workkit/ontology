@@ -32,10 +32,10 @@ import (
 )
 
 const (
-	botRuntime   = "github.com/ai-workkit/bot-runtime@4c27e2a72aa5f4de85cdb7f51dd30dca4ac831f5" // inbox의 마이그레이션
+	botRuntime   = "github.com/ai-workkit/bot-runtime@78dcc65706b7bd6ed6a7574fb15110777a1fbbc0" // inbox의 마이그레이션
 	temporalCLI  = "v1.11.0"                                                                    // bot-runtime의 통합 테스트와 같은 판. 서버 1.33.0
 	inboxDB      = "ontology_inbox_test"
-	inboxRole    = "inbox_ontology_test"
+	inboxRole    = "bot_ontology_collector"
 	inboxBarrier = "SELECT pg_advisory_xact_lock_shared(1768841839, 1)" // 관문이 넣기 전에 잡는 잠금
 )
 
@@ -65,6 +65,7 @@ func TestPostgres(t *testing.T) {
 	t.Run("inbox_읽기", func(t *testing.T) { testRead(t, admin, inbox) })
 	t.Run("늦게_커밋된_이벤트", func(t *testing.T) { testLateCommit(t, admin, inbox) })
 	t.Run("커서", func(t *testing.T) { testCursor(t, admin, inbox) })
+	t.Run("inbox_역할의_권한", func(t *testing.T) { testInboxRole(t, admin) })
 	t.Run("워크플로", func(t *testing.T) { testRun(t, admin, inbox, store) })
 }
 
@@ -126,18 +127,14 @@ func must(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 	}
 }
 
-// deployInbox는 bot-runtime의 마이그레이션을 적용한 DB와, 그 문서가 소비자에게 정한 권한만 가진 역할을 만듦.
+// deployInbox는 bot-runtime의 마이그레이션을 적용한 DB를 만듦. 수집기 역할의 권한은 그 마이그레이션이 준 것뿐임.
 func deployInbox(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pgtest.RuntimeRoles(t)
 	server := connect(t, "", "postgres")
 	must(t, server, "CREATE DATABASE "+inboxDB)
-	must(t, server, "CREATE ROLE "+inboxRole+" LOGIN PASSWORD '"+pgtest.Password+"'")
 	t.Cleanup(func() {
-		ctx := context.Background()
-		_, dropDB := server.Exec(ctx, "DROP DATABASE "+inboxDB+" WITH (FORCE)")
-		_, dropRole := server.Exec(ctx, "DROP ROLE "+inboxRole)
-		if err := errors.Join(dropDB, dropRole); err != nil {
+		if _, err := server.Exec(context.Background(), "DROP DATABASE "+inboxDB+" WITH (FORCE)"); err != nil {
 			t.Error(err)
 		}
 	})
@@ -158,8 +155,6 @@ func deployInbox(t *testing.T) *pgxpool.Pool {
 		must(t, admin, string(sql))
 	}
 	must(t, admin, "SELECT inbox_add_partition((now() AT TIME ZONE 'UTC')::date + d) FROM generate_series(0, 1) d")
-	must(t, admin, "GRANT SELECT ON inbox, inbox_cursor TO "+inboxRole)
-	must(t, admin, "GRANT UPDATE (last_id) ON inbox_cursor TO "+inboxRole)
 	return admin
 }
 
@@ -803,6 +798,50 @@ func testCursor(t *testing.T, admin *pgxpool.Pool, inbox *Inbox) {
 	var others int64
 	if err := admin.QueryRow(t.Context(), "SELECT sum(last_id)::bigint FROM inbox_cursor WHERE consumer <> 'ontology'").Scan(&others); err != nil || others != 0 {
 		t.Errorf("다른 소비자의 커서 합 %d, %v", others, err)
+	}
+}
+
+// testInboxRole은 배포에서 쓰는 역할이 inbox와 자기 커서 말고는 읽거나 쓰지 못하는지 봄.
+func testInboxRole(t *testing.T, admin *pgxpool.Pool) {
+	rows, err := admin.Query(t.Context(), `
+		SELECT p || ' ' || c.relname || CASE p WHEN 'UPDATE' THEN '.' || a.attname ELSE '' END
+		  FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped,
+		       unnest('{SELECT,INSERT,UPDATE,REFERENCES}'::text[]) p
+		 WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm') AND has_column_privilege($1, c.oid, a.attnum, p)
+		UNION SELECT p || ' ' || c.relname FROM pg_class c, unnest('{DELETE,TRUNCATE,TRIGGER,MAINTAIN}'::text[]) p
+		 WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm') AND has_table_privilege($1, c.oid, p)
+		UNION SELECT p || ' ' || c.relname FROM pg_class c, unnest('{USAGE,SELECT,UPDATE}'::text[]) p
+		 WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'S' AND has_sequence_privilege($1, c.oid, p)
+		UNION SELECT 'EXECUTE ' || proname FROM pg_proc
+		 WHERE pronamespace = 'public'::regnamespace AND prosecdef AND has_function_privilege($1, oid, 'EXECUTE')
+		UNION SELECT 'MEMBER ' || roleid::regrole FROM pg_auth_members WHERE member = to_regrole($1)
+		ORDER BY 1`, inboxRole)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if want := []string{"SELECT inbox", "SELECT inbox_cursor", "UPDATE inbox_cursor.last_id"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("%s의 권한 %q, %v, 기대값 %q", inboxRole, got, err, want)
+	}
+
+	role := connect(t, inboxRole, inboxDB)
+	for _, sql := range []string{
+		"SELECT FROM inbox_dedupe",
+		"SELECT FROM button_reply",
+		"INSERT INTO inbox DEFAULT VALUES",
+		"UPDATE inbox SET body = NULL",
+		"DELETE FROM inbox",
+		"UPDATE inbox_cursor SET consumer = consumer WHERE consumer = 'ontology'",
+		"UPDATE inbox_cursor SET last_id = last_id WHERE consumer = 'dispatcher'",
+		"UPDATE inbox_cursor SET last_id = last_id",
+		"SELECT inbox_drop_partition(current_date)",
+		"CREATE TABLE collector_note ()",
+	} {
+		_, err := role.Exec(t.Context(), sql)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+			t.Errorf("%s: %v", sql, err)
+		}
 	}
 }
 

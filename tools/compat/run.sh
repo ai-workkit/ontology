@@ -35,6 +35,7 @@ GOBIN="$work/bin" go install "$(pin botMigrate)"
 roles=$(go mod download -json "$(pin botDeploy)" | sed -n 's/^[[:space:]]*"Dir": "\(.*\)".*/\1/p')
 PASSWORD_ontology=compat PASSWORD_ontology_analyst=compat PASSWORD_ontology_api=compat \
   PASSWORD_ontology_derive=compat PASSWORD_ontology_sync=compat \
+  PASSWORD_ontology_export=compat PASSWORD_ontology_backup=compat \
   psql -X -q -d postgres -f "$roles/sql/roles/create/ontology.sql"
 psql -X -q -d postgres -c 'CREATE DATABASE compat'
 printf %s "$PGPASSWORD" >"$work/password"
@@ -49,6 +50,13 @@ psql -X -q -d postgres -c 'DROP DATABASE compat' # 아래 테스트가 끝나며
 echo "== 이전 버전의 DB 테스트를 지금 마이그레이션으로 실행"
 rm -r "$work/old/migrations"
 cp -R migrations "$work/old/migrations"
+# 역할은 지금 마이그레이션보다 먼저 배포되므로 이전 버전의 테스트도 지금 고정한 bot-deploy의 역할에서 시작함
+# 그 역할을 스스로 만들던 worm의 테스트는 비밀번호만 맞추게 바꿈
+sed -E -i.bak 's|^([[:space:]]*botDeploy *= )".*"|\1"'"$(pin botDeploy)"'"|' "$work/old/internal/pgtest/pgtest.go"
+export PASSWORD_ontology_export=test PASSWORD_ontology_backup=test # internal/pgtest의 Password와 같음
+if [ -f "$work/old/worm/postgres_test.go" ]; then
+  sed -E -i.bak 's/CREATE ROLE (ontology_export|ontology_backup) /ALTER ROLE \1 /g' "$work/old/worm/postgres_test.go"
+fi
 cd "$work/old"
 if ! files=$(grep -rl --include='*_test.go' '^//go:build integration' .); then
   echo "이전 버전에 integration 테스트가 없음: ${base}" >&2

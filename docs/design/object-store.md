@@ -30,6 +30,7 @@
 | `migrations/0031_grants.sql` | 두 링크의 권한과 행 보안 |
 | `migrations/0032_threads.sql` | `Thread`의 `last_at`, `answered`와 방의 구성원 목록 `channel_access`, `channel:` 표지. `collect-slack.md`. `channel_access`는 이력과 `sql/grants.sql`의 대상이 아님 |
 | `migrations/0033_grants.sql` | `Thread`의 새 열의 권한 |
+| `migrations/0039_grants.sql` | 액션 기록의 내보내기와 본문 백업의 역할이 읽는 권한. `worm-export.md` 「권한」 |
 | `sql/grants.sql` | 지금 정의의 권한과 행 보안의 정책 전체. PR에서 권한의 차이를 읽는 자리 |
 | `migrations/0036_search_outbox.sql` | 검색 색인에 반영할 객체의 표 `search_outbox`와 색인하는 유형의 트리거. `search.md` |
 | `migrations/0037_search_outbox_access.sql` | 색인기(`ontology_derive`)가 아웃박스를 읽고 지우는 권한 |

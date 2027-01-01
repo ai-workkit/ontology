@@ -107,7 +107,7 @@
 
 - 출처별 값은 수집기의 문서에 있음. 이슈는 `collect-issue.md`
 - 비밀번호는 주소에 적지 않고 `passfile=<파일>`로 줌
-- inbox DB의 역할에는 `inbox`와 `inbox_cursor`의 `SELECT`, `inbox_cursor`의 `UPDATE (last_id)`만 필요함
+- inbox DB의 역할은 `bot_ontology_collector`. `inbox`와 `inbox_cursor`의 `SELECT`, `inbox_cursor`의 `UPDATE (last_id)`만 가지고 `ontology` 행만 옮김(bot-runtime `docs/design/db-roles.md` 「온톨로지 수집기」)
 
 ## 확인
 
@@ -121,6 +121,7 @@
 | 본문 대신 출처의 값을 씀 | `워크플로` |
 | 늦게 커밋된 이벤트를 건너뛰지 않음 | `늦게_커밋된_이벤트` |
 | 막힌 이벤트를 커서가 지나가지 않음 | `TestWorkflow_StuckObjectHoldsOnlyCursor`, `워크플로` |
+| inbox DB의 역할이 `inbox`와 자기 커서 말고는 읽거나 쓰지 못함 | `inbox_역할의_권한` |
 | 출처 장애 때 읽기를 멈춤 | `TestWorkflow_StopsReadingDuringOutage` |
 
 이름만 적은 것은 `collect/core/postgres_test.go`의 `TestPostgres` 아래에 있음. bot-runtime의 마이그레이션을 적용한 DB와 Temporal 개발 서버에서 실행함.
@@ -128,9 +129,3 @@
 ## 지표
 
 - 반영 지연, inbox에 밀린 수, 읽은 횟수를 냄. 이름과 경보는 `alerts.md`에 있고 `OTEL_EXPORTER_OTLP_ENDPOINT`가 비면 보내지 않음
-
-## 뒤 이슈에서 정할 것
-
-| 항목 | 이슈 |
-|---|---|
-| bot-runtime DB에 접속할 ontology 역할 | 없음. bot-deploy `docs/design/roles.md`의 `runtime` 클러스터에 아직 없음 |

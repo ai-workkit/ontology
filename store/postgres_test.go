@@ -278,6 +278,28 @@ func testPrivileges(t *testing.T, set defs.Set) {
 	for _, column := range []string{"attempts", "due_at"} {
 		allow("ontology_derive", "UPDATE", "search_outbox", column)
 	}
+	// 액션 기록의 일일 내보내기와 본문 백업. 읽기만 함(docs/design/worm-export.md 「권한」)
+	for _, grant := range []struct {
+		role, table string
+		columns     []string
+	}{
+		{"ontology_export", "action_log", []string{"seq", "ref", "kind", "digest", "prev_hash", "hash"}},
+		{"ontology_export", "action_log_head", []string{"only_row", "seq", "hash"}},
+		{"ontology_backup", "action_log", []string{"seq", "ref", "kind", "digest", "prev_hash", "hash"}},
+		{"ontology_backup", "action_ref", []string{"ref", "record", "record_id", "proposal", "salt"}},
+		{"ontology_backup", "proposal_event", []string{"id", "proposal", "status", "refusal", "actor", "occurred_at", "recorded_at"}},
+	} {
+		for _, column := range grant.columns {
+			allow(grant.role, "SELECT", grant.table, column)
+		}
+	}
+	for name := range record {
+		table := "obj_" + defs.TableName(name)
+		allow("ontology_backup", "SELECT", table, "valid_from")
+		for column := range set.Objects[name].Properties {
+			allow("ontology_backup", "SELECT", table, column)
+		}
+	}
 	for table, columns := range map[string][]string{
 		"endpoint_hour":   {"window_start"},
 		"endpoint_window": {"service", "method", "route", "window_start", "revision", "request_count", "error_count", "p50_ms", "p99_ms"},

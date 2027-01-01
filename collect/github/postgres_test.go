@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	botRuntime  = "github.com/ai-workkit/bot-runtime@4c27e2a72aa5f4de85cdb7f51dd30dca4ac831f5" // inbox의 마이그레이션. collect/core와 같은 커밋
+	botRuntime  = "github.com/ai-workkit/bot-runtime@78dcc65706b7bd6ed6a7574fb15110777a1fbbc0" // inbox의 마이그레이션. collect/core와 같은 커밋
 	temporalCLI = "v1.11.0"
 	inboxDB     = "ontology_inbox_test"
 )

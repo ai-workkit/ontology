@@ -45,7 +45,7 @@ import (
 )
 
 const (
-	botRuntime  = "github.com/ai-workkit/bot-runtime@4c27e2a72aa5f4de85cdb7f51dd30dca4ac831f5" // inbox의 마이그레이션. collect/core와 같은 커밋
+	botRuntime  = "github.com/ai-workkit/bot-runtime@78dcc65706b7bd6ed6a7574fb15110777a1fbbc0" // inbox의 마이그레이션. collect/core와 같은 커밋
 	temporalCLI = "v1.11.0"
 	prometheus  = "docker.io/prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c" // tools/alerts.sh와 같음
 	runtimeDB   = "runtime"

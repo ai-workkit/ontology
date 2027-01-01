@@ -21,6 +21,7 @@
 
 1. TLS를 켠(`tools/postgres-tls.sh`, `bot-migrate`가 `verify-full`만 받음) 빈 Postgres 18에 이전 버전의 `migrations/`를 적용하고, 그 위에 지금 `migrations/`를 다음 배포로 적용. 병합된 파일의 수정과 한 배포에 확장과 축소를 함께 넣은 것을 `bot-migrate`가 거부함
 2. 이전 버전의 소스에서 `migrations/`만 지금 것으로 바꾸고, `integration` 빌드 태그가 있는 테스트 패키지를 모두 실행. DB와 역할은 그 테스트가 새로 만듦
+   - 역할은 지금 고정한 bot-deploy의 것으로 만듦(`internal/pgtest`의 `botDeploy`). 새 마이그레이션이 가리키는 역할은 배포에서도 마이그레이션보다 먼저 생기기 때문. `ontology_export`, `ontology_backup`을 스스로 만들던 이전 버전의 `worm` 테스트는 비밀번호만 맞추게 바꿈. 이전 버전이 #11의 권한 마이그레이션 뒤로 오르면 이 두 줄을 `run.sh`에서 지움
 
 - API와 수집기의 DB 테스트도 `integration` 태그를 붙이면 다음 릴리스부터 함께 실행됨
 - 건너뛴 테스트가 하나라도 있으면 실패함. 이전 버전에 `integration` 테스트가 하나도 없어도 이유를 알리고 실패함. 두 거부는 `tools/compat/run_test.go`가 docker, psql, go를 흉내 낸 명령으로 확인함
