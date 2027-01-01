@@ -177,9 +177,9 @@ func (d *daily) expect(want map[string]int64) {
 	for _, scope := range data.ScopeMetrics {
 		for _, m := range scope.Metrics {
 			for _, p := range m.Data.(metricdata.Sum[int64]).DataPoints {
-				job, _ := p.Attributes.Value("job")
+				task, _ := p.Attributes.Value("task")
 				result, _ := p.Attributes.Value(attribute.Key("result"))
-				if m.Name != "ontology_action_log_runs_total" || job.AsString() != d.job.Name {
+				if m.Name != "ontology_action_log_runs_total" || task.AsString() != d.job.Name {
 					d.Errorf("모르는 지표 %s %v", m.Name, p.Attributes)
 				}
 				got[result.AsString()] = p.Value

@@ -37,7 +37,7 @@ func NewWorker(ctx context.Context, c temporalclient.Client, job Job, out io.Wri
 		return nil, err
 	}
 	count := func(ctx context.Context, n int64, result string) {
-		runs.Add(ctx, n, metric.WithAttributes(attribute.String("job", job.Name), attribute.String("result", result)))
+		runs.Add(ctx, n, metric.WithAttributes(attribute.String("task", job.Name), attribute.String("result", result)))
 	}
 	// 첫 실패도 증가로 잡히게 0에서 시작함
 	for _, result := range []string{"ok", "broken", "failed"} {

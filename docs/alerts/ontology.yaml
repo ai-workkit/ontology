@@ -128,3 +128,35 @@ groups:
         labels: {severity: ticket}
         annotations:
           summary: "재대조{{ with $labels.source }} {{ . }} {{ $labels.type }}{{ end }}: {{ if $labels.source }}주기의 세 배가 지나도록 한 번도 끝나지 않음{{ else }}프로세스가 지표를 내지 않음{{ end }}. 놓친 이벤트가 고쳐지지 않는 상태"
+
+  - name: ontology-action-log
+    rules:
+      # 하루에 한 번 끝나므로 25시간을 봄. 그 안에 뜬 프로세스는 첫 값부터 셈. 뜨자마자 끝낸 일은 increase에 잡히지 않음
+      - record: ontology:action_log_runs:increase25h
+        expr: |
+          sum by (task, result) (
+            (max_over_time(ontology_action_log_runs_total[25h]) unless ontology_action_log_runs_total offset 25h)
+            or increase(ontology_action_log_runs_total[25h])
+          )
+      - alert: OntologyActionLogBroken
+        expr: sum by (task) (ontology:action_log_runs:increase25h{result="broken"}) > 0
+        labels: {severity: ticket}
+        annotations:
+          summary: "액션 기록 {{ $labels.task }}: 연쇄나 덤프에 어긋남이 있음. 변조일 수 있음. 목록은 워커의 표준 출력에 있음"
+      # 지표가 없으면 1, 끝낸 일이 없으면 0. 처음 띄워 첫 예약을 기다리는 동안은 실패가 있을 때만 울림
+      - alert: OntologyActionLogStopped
+        expr: |
+          absent(ontology_action_log_runs_total{task="export"})
+          or absent(ontology_action_log_runs_total{task="backup"})
+          or absent(ontology_action_log_runs_total{task="verify-export"})
+          or (
+            sum by (task) (ontology:action_log_runs:increase25h{result=~"ok|broken"}) == 0
+            and (
+              sum by (task) (ontology:action_log_runs:increase25h{result="failed"}) > 0
+              or sum by (task) (ontology_action_log_runs_total offset 25h)
+            )
+          )
+        for: 1h
+        labels: {severity: ticket}
+        annotations:
+          summary: "액션 기록 {{ $labels.task }}: {{ if eq $value 1.0 }}프로세스가 지표를 내지 않음. 이 작업이 실행되지 않는 상태{{ else }}제때 끝나지 않음. 계속 실패하거나 실행되지 않는 상태{{ end }}"

@@ -81,8 +81,8 @@ func TestEveryAlertHasBothCases(t *testing.T) {
 	}
 }
 
-// 이름이 틀린 규칙은 오류 없이 영영 울리지 않음.
-func TestMetricsExist(t *testing.T) {
+func code(t *testing.T) []byte {
+	t.Helper()
 	var code bytes.Buffer
 	err := filepath.WalkDir("../..", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -95,6 +95,23 @@ func TestMetricsExist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return code.Bytes()
+}
+
+// Prometheus가 job과 instance를 service.name과 service.instance.id로 덮어써 지표가 적은 값은 사라짐.
+func TestLabelsAreNotReserved(t *testing.T) {
+	code := code(t)
+	if !regexp.MustCompile(`attribute\.String\("source"`).Match(code) {
+		t.Fatal("속성을 붙이는 코드를 찾지 못함")
+	}
+	for _, found := range regexp.MustCompile(`attribute\.\w+\("(job|instance)"`).FindAll(code, -1) {
+		t.Errorf("Prometheus가 덮어쓰는 속성 %s", found)
+	}
+}
+
+// 이름이 틀린 규칙은 오류 없이 영영 울리지 않음.
+func TestMetricsExist(t *testing.T) {
+	code := code(t)
 	var r rules
 	read(t, "ontology.yaml", &r)
 	seen := 0
@@ -103,7 +120,7 @@ func TestMetricsExist(t *testing.T) {
 			for _, name := range regexp.MustCompile(`\bontology_[a-z_]+`).FindAllString(rule.Expr, -1) {
 				seen++
 				base := strings.TrimSuffix(strings.TrimSuffix(name, "_bucket"), "_count")
-				if !bytes.Contains(code.Bytes(), []byte(`"`+base+`"`)) {
+				if !bytes.Contains(code, []byte(`"`+base+`"`)) {
 					t.Errorf("코드에 없는 지표 %s", name)
 				}
 			}
