@@ -34,16 +34,7 @@ const (
 
 func TestPostgres(t *testing.T) {
 	pgtest.Deploy(t)
-	// docs/design/worm-export.md 「권한」의 문장
-	pgtest.Run(t, pgtest.As("", "-c", `
-		CREATE ROLE ontology_export LOGIN PASSWORD '`+pgtest.Password+`'; CREATE ROLE ontology_backup LOGIN PASSWORD '`+pgtest.Password+`';
-		GRANT CONNECT ON DATABASE ontology TO ontology_export, ontology_backup; GRANT USAGE ON SCHEMA public TO ontology_export, ontology_backup`))
-	pgtest.Run(t, pgtest.As(pgtest.Owner, "-c", `
-		GRANT SELECT ON action_log, action_log_head TO ontology_export;
-		GRANT SELECT ON action_log, action_ref, proposal_event, obj_proposal, obj_approval, obj_execution, obj_outcome TO ontology_backup;
-		GRANT EXECUTE ON FUNCTION action_body(text, jsonb) TO ontology_backup;
-		SELECT keep_policy(body, 'backup', 'FOR SELECT TO ontology_backup USING (true)')
-		  FROM unnest('{proposal_event,obj_proposal,obj_approval,obj_execution,obj_outcome}'::regclass[]) AS body`))
+	t.Run("권한", testPrivileges)
 	startStore(t)
 	t.Run("내보내기와_복원", testExportRestore)
 	t.Run("삭제_거부", testDeleteRefused)
@@ -59,6 +50,36 @@ func TestPostgres(t *testing.T) {
 	t.Run("본문_백업의_보호", testBackupGuards)
 	t.Run("되살리지_않음", testNoResurrection)
 	t.Run("예약", testSchedule)
+}
+
+// 두 역할이 부를 수 있는 함수와 백업이 읽는 행. 표와 열의 권한은 store의 역할별_권한이 모든 역할에 실행해 봄.
+func testPrivileges(t *testing.T) {
+	owner, writer := fresh(t), connect(t, api)
+	must(t, writer, proposal("1"), event("1", "1", "pending"), approval("1", "1")) // 표지 a, b는 아무도 통과하지 못함
+	for role, want := range map[string][]string{exporter: nil, backer: {"action_body"}} {
+		got := rowText(t, owner, `SELECT proname::text FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+			AND has_function_privilege('`+role+`', oid, 'EXECUTE') AND NOT has_function_privilege('ontology_sync', oid, 'EXECUTE') ORDER BY 1`)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s가 부를 수 있는 함수 %q, 원함 %q", role, got, want)
+		}
+		if member := rowText(t, owner, "SELECT roleid::regrole::text FROM pg_auth_members WHERE member = '"+role+"'::regrole"); len(member) > 0 {
+			t.Errorf("%s가 될 수 있는 역할 %q", role, member)
+		}
+		pgtest.Denied(t, role, "SELECT erase_action('proposal:1')")
+		pgtest.Denied(t, role, "SELECT FROM obj_repo")
+		pgtest.Denied(t, role, "CREATE TABLE x ()")
+	}
+	pgtest.Denied(t, exporter, "SELECT FROM obj_proposal")
+	pgtest.Denied(t, exporter, "SELECT FROM action_ref")
+	pgtest.Denied(t, backer, "SELECT FROM action_log_head")
+	const counts = `SELECT concat_ws(' ', (SELECT count(*) FROM obj_proposal), (SELECT count(*) FROM proposal_event), (SELECT count(*) FROM obj_approval))`
+	if got := rowText(t, connect(t, backer), counts); got[0] != "1 1 1" {
+		t.Errorf("%s가 읽은 본문의 수 %q", backer, got[0])
+	}
+	// 정책은 백업에만 열림
+	if got := rowText(t, connect(t, "ontology_analyst"), "SELECT count(*)::text FROM obj_proposal"); got[0] != "0" {
+		t.Errorf("표지가 있는 제안을 ontology_analyst가 %s개 읽음", got[0])
+	}
 }
 
 // startStore는 SeaweedFS 컨테이너를 띄우고 NewClient가 읽는 환경 변수를 정함.

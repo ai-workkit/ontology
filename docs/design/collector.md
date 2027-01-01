@@ -107,7 +107,7 @@
 
 - 출처별 값은 수집기의 문서에 있음. 이슈는 `collect-issue.md`
 - 비밀번호는 주소에 적지 않고 `passfile=<파일>`로 줌
-- inbox DB의 역할에는 `inbox`와 `inbox_cursor`의 `SELECT`, `inbox_cursor`의 `UPDATE (last_id)`만 필요함
+- inbox DB의 역할은 `bot_ontology_collector`. `inbox`와 `inbox_cursor`의 `SELECT`, `inbox_cursor`의 `UPDATE (last_id)`만 가지고 `ontology` 행만 옮김(bot-runtime `docs/design/db-roles.md` 「온톨로지 수집기」)
 
 ## 확인
 
@@ -133,4 +133,4 @@
 
 | 항목 | 이슈 |
 |---|---|
-| bot-runtime DB에 접속할 ontology 역할 | 없음. bot-deploy `docs/design/roles.md`의 `runtime` 클러스터에 아직 없음 |
+| 테스트의 inbox 역할을 `bot_ontology_collector`로 바꾸기 | 없음. bot-deploy와 bot-runtime의 고정 커밋을 올릴 때 함 |

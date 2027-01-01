@@ -17,7 +17,7 @@ import (
 // botDeploy 뒤에 bot-deploy의 sql/이 바뀌면 tools/deploysql/check.sh의 정기 검사가 실패함.
 const (
 	botMigrate = "github.com/ai-workkit/bot-deploy/tools/migrate@94d6b9eacbe8180d4015c5db5120a6eb1a2df5a8"
-	botDeploy  = "github.com/ai-workkit/bot-deploy@94d6b9eacbe8180d4015c5db5120a6eb1a2df5a8"
+	botDeploy  = "github.com/ai-workkit/bot-deploy@44bf4ca692ff7b95cdc1a2d4dea5212e5c34f02d"
 )
 
 const (
@@ -82,7 +82,8 @@ func DeployGrants(t *testing.T) {
 // 역할은 서버 전체에 생기므로 버려도 되는 서버에서만 실행함. 이 역할에 권한을 준 DB는 호출한 쪽이 먼저 지움.
 func RuntimeRoles(t *testing.T) {
 	t.Helper()
-	names := []string{"runtime", "bot_approval", "bot_runtime", "bot_gateway", "bot_dispatcher", "bot_worker", "bot_publisher"}
+	names := []string{"runtime", "bot_approval", "bot_runtime", "bot_gateway", "bot_dispatcher", "bot_worker", "bot_publisher",
+		"bot_budget_api", "bot_external_worker"}
 	create := psql("-d", "postgres", "-f", botDeployFile(t, "sql/roles/create/runtime.sql"))
 	create.Env = os.Environ()
 	for _, name := range names {
@@ -110,7 +111,7 @@ func Deploy(t *testing.T) {
 	})
 	roles := psql("-d", "postgres", "-f", createRoles)
 	roles.Env = os.Environ()
-	for _, name := range []string{Owner, "ontology_analyst", "ontology_api", "ontology_derive", "ontology_sync"} {
+	for _, name := range []string{Owner, "ontology_analyst", "ontology_api", "ontology_derive", "ontology_sync", "ontology_export", "ontology_backup"} {
 		roles.Env = append(roles.Env, "PASSWORD_"+name+"="+Password)
 	}
 	Run(t, roles)

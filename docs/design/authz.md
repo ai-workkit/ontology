@@ -172,6 +172,7 @@ err = bots.As(ctx, token, authz.ScopeQuery, "open_issues", func(tx pgx.Tx, s aut
 | `obj_*`, `link_*` | `work` | `ontology_derive`와 그 표를 쓰는 `ontology_sync_*`에게 모든 행 |
 | `link_*` | `read` | `ontology_analyst`와 `ontology_api`에게 양 끝 객체가 모두 보이는 링크 |
 | `proposal_event` | `read` | `ontology_api`에게 그 제안이 보이는 사건 |
+| `proposal_event`, `obj_proposal`, `obj_approval`, `obj_execution`, `obj_outcome` | `backup` | `ontology_backup`에게 모든 행. 읽기만(`worm-export.md` 「권한」) |
 | `*_history` | 없음 | 소유자만 읽고 씀. `object_history()`로 읽음 |
 
 - 가림 표지가 붙은 열은 그 열을 쓰는 수집기만 `SELECT`할 수 있음. `ontology_api`는 `Person`의 도구 ID를 `person_accounts()`로 읽고, `Commit.author_login`과 `PullRequest.author`는 읽지 못함(`query.md` 「객체의 응답」)

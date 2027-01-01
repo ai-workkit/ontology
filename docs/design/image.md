@@ -25,14 +25,14 @@ tools/image/check.sh                                # 두 아키텍처를 만들
 | 명령 | DB 접속과 역할 | 필수 | 있으면 쓰는 것 | 문서 |
 |---|---|---|---|---|
 | `/api` | `ONTOLOGY_API_DATABASE_URL`: `ontology_api` | `ONTOLOGY_API_LISTEN_ADDRESS`, `ONTOLOGY_SLACK_WORKSPACE`, `ONTOLOGY_ROLES_FILE`, `ONTOLOGY_CALLER_KEYS_FILE`, `ONTOLOGY_ACTION_CONFIG_FILE`, `ONTOLOGY_BOT_KEYS_FILE`, `ONTOLOGY_APPROVAL_URL`, `ONTOLOGY_APPROVAL_KEY_FILE` | `OPENSEARCH_*`, `OTEL_*` | `query.md` |
-| `/collector` | `ONTOLOGY_DATABASE_URL`: `ontology_sync`<br>`INBOX_DATABASE_URL`: bot-runtime DB. 아래 「아직 없는 것」 | `GITHUB_APP_*`, `ISSUE_*`, `TEMPORAL_*` | `SLACK_*`, `ALERTMANAGER_*`, `INCIDENT_FILE`, `DEPLOY_FILE`, `OTEL_*` | `collector.md` |
+| `/collector` | `ONTOLOGY_DATABASE_URL`: `ontology_sync`<br>`INBOX_DATABASE_URL`: bot-runtime DB의 `bot_ontology_collector`. 아래 「아직 없는 것」 | `GITHUB_APP_*`, `ISSUE_*`, `TEMPORAL_*` | `SLACK_*`, `ALERTMANAGER_*`, `INCIDENT_FILE`, `DEPLOY_FILE`, `OTEL_*` | `collector.md` |
 | `/collector reconcile` | `ONTOLOGY_DATABASE_URL`: `ontology_sync`<br>`ONTOLOGY_API_DATABASE_URL`: `ontology_api`. `GATEWAY_BLOCKLISTS`가 있을 때만 | `GITHUB_APP_*`, `ISSUE_*`, `TEMPORAL_*` | `ALERTMANAGER_*`, `INCIDENT_FILE`, `DEPLOY_FILE`, `OPSBOARD_*`, `GATEWAY_BLOCKLISTS`, `OTEL_*` | `reconcile.md` |
 | `/collector botrun` | `ONTOLOGY_DATABASE_URL`: `ontology_sync` | `OTLP_LISTEN_ADDRESS` | | `collect-botrun.md` |
 | `/indexer` | `ONTOLOGY_DATABASE_URL`: `ontology_derive` | `OPENSEARCH_URL` | `OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD`, `OTEL_*` | `search.md` |
 | `/retention worker` | `PG*`: `ontology_derive` | `TEMPORAL_*` | | `object-store.md` |
-| `/action-log worker export` | `PG*`: DB 소유자. 아래 「아직 없는 것」 | `ACTION_LOG_WORM_BUCKET`, `AWS_*`, `TEMPORAL_*` | `OTEL_*` | `worm-export.md` |
+| `/action-log worker export` | `PG*`: `ontology_export` | `ACTION_LOG_WORM_BUCKET`, `AWS_*`, `TEMPORAL_*` | `OTEL_*` | `worm-export.md` |
 | `/action-log worker verify-export` | 없음 | 위와 같음 | `OTEL_*` | `worm-export.md` |
-| `/action-log worker backup` | `PG*`: DB 소유자. 아래 「아직 없는 것」 | `ACTION_LOG_BODY_BUCKET`, `AWS_*`, `TEMPORAL_*` | `OTEL_*` | `worm-export.md` |
+| `/action-log worker backup` | `PG*`: `ontology_backup` | `ACTION_LOG_BODY_BUCKET`, `AWS_*`, `TEMPORAL_*` | `OTEL_*` | `worm-export.md` |
 
 한 번 하고 끝나는 것
 
@@ -91,8 +91,7 @@ tools/image/check.sh                                # 두 아키텍처를 만들
 
 ## 아직 없는 것
 
-- `INBOX_DATABASE_URL`의 역할. `inbox`와 `inbox_cursor`의 `SELECT`, `inbox_cursor`의 `UPDATE (last_id)`가 필요한데(`collector.md` 「설정」), 이 권한만 가진 로그인 역할이 bot-deploy의 역할 SQL과 bot-runtime의 마이그레이션에 없음. 수집기를 배포하기 전에 만들어야 함
-- `ontology_export`와 `ontology_backup`의 권한. 역할은 bot-deploy가 만들지만 이 저장소의 `migrations/`가 아직 권한을 주지 않음. 줄 것은 `worm-export.md` 「권한」
+- `INBOX_DATABASE_URL`의 역할 `bot_ontology_collector`를 이 저장소의 테스트가 쓰지 않음. 역할은 bot-deploy가, `inbox`와 `inbox_cursor`의 권한은 bot-runtime의 `0020_ontology_collector_grants.sql`이 줌. 둘이 병합되면 `internal/pgtest`와 `collect/`의 고정 커밋을 올리고 테스트가 만드는 역할을 이것으로 바꿈
 - 발행과 배포. 이미지 이름, 태그, 차트는 정하지 않음
 
 ## 확인

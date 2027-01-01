@@ -21,6 +21,13 @@ END $$;
 GRANT SELECT, INSERT (id, proposal, status, refusal, actor, occurred_at) ON proposal_event TO ontology_api;
 SELECT keep_policy('proposal_event', 'read', 'FOR ALL TO ontology_api USING (EXISTS (SELECT FROM obj_proposal o WHERE o.id = proposal_event.proposal)) WITH CHECK (true)');
 
+-- 액션 기록의 일일 내보내기와 본문 백업(docs/design/worm-export.md 「권한」). 백업은 표지와 상관없이 모든 본문을 읽음
+GRANT SELECT ON action_log, action_log_head TO ontology_export;
+GRANT SELECT ON action_log, action_ref, proposal_event, obj_proposal, obj_approval, obj_execution, obj_outcome TO ontology_backup;
+GRANT EXECUTE ON FUNCTION action_body(text, jsonb) TO ontology_backup;
+SELECT keep_policy(body, 'backup', 'FOR SELECT TO ontology_backup USING (true)')
+  FROM unnest('{proposal_event,obj_proposal,obj_approval,obj_execution,obj_outcome}'::regclass[]) AS body;
+
 GRANT SELECT ON obj_alert TO ontology_analyst, ontology_api, ontology_derive;
 GRANT SELECT,
     INSERT ("deleted_at", "fingerprint", "fired_at", "id", "markings", "noise_votes", "observed_at", "reactions", "resolved_at", "rule", "severity", "source_system", "source_version"),

@@ -136,7 +136,7 @@ action-log worker export     # export, backup, verify-export 가운데 하나를
 
 ## 권한
 
-역할은 bot-deploy가 만듦. 아직 없어 DB 소유자로 실행해야 함. 역할이 생기면 아래를 `store/objects.go`의 권한에 더함. 테스트는 이 권한만 받은 역할로 실행함
+역할은 bot-deploy가 만들고 표와 함수의 권한은 `migrations/0039_grants.sql`이 줌. 원본은 `store/objects.go`. 역할이 없는 DB에서는 이 마이그레이션이 실패하므로 역할이 든 bot-deploy를 먼저 배포함. 테스트는 배포와 같은 순서로 만든 이 역할로 실행함
 
 ```sql
 GRANT SELECT ON action_log, action_log_head TO ontology_export;
@@ -146,6 +146,8 @@ SELECT keep_policy(body, 'backup', 'FOR SELECT TO ontology_backup USING (true)')
   FROM unnest('{proposal_event,obj_proposal,obj_approval,obj_execution,obj_outcome}'::regclass[]) AS body;
 ```
 
+- 둘 다 읽기만 함. `ontology_export`는 연쇄(번호, 무작위 참조 ID, 액션 종류, 해시)만 보고 본문, 기록 ID, 솔트는 보지 못함. `ontology_backup`은 표지와 상관없이 모든 액션 기록의 본문과 솔트를 봄
+- `restore`, `verify`, `erase_action`은 쓰거나 모든 본문을 보므로 DB 소유자로 실행함
 - 본문 표에는 행 보안이 걸려 있음(`authz.md`). 마지막 문장의 정책이 없으면 `ontology_backup`이 0행을 읽고 `backup`이 `본문이 DB에 없음`으로 실패함
 
 | 명령 | 저장소의 권한 |
@@ -178,7 +180,7 @@ SELECT keep_policy(body, 'backup', 'FOR SELECT TO ontology_backup USING (true)')
 |---|---|
 | 13개월이 지난 본문 | #12가 `erase_action`으로 지우면 본문 백업에서도 지워져 5년 동안 남는 것은 연쇄뿐임. 본문까지 5년이 필요한지는 #2에서 정함 |
 | 덤프보다 앞 시점으로 복구한 DB | 연쇄가 덤프와 갈라져 `export`가 계속 1로 끝남. 갈라진 자리를 기록하고 다시 잇는 절차가 없음 |
-| 배포 | bot-deploy에 워커 셋과 역할 둘을 더해야 함 |
+| 배포 | bot-deploy에 워커 셋을 더해야 함. 역할 둘과 버킷, 계정은 있음 |
 
 ## 확인
 
@@ -190,6 +192,7 @@ SELECT keep_policy(body, 'backup', 'FOR SELECT TO ontology_backup USING (true)')
 | 앞 덤프 해시 대조 | `앞_덤프_변조`, `TestAudit` |
 | 매일 실행이 하루에 덤프 하나만 쓰고, 실패와 어긋남이 지표에 남음 | `예약` |
 | 삭제 거부 | `삭제_거부` |
+| 두 역할이 위 권한만 가짐 | `권한`, `store`의 `TestPostgres/역할별_권한` |
 | 덤프 복원 뒤 연쇄 일치 | `내보내기와_복원` |
 | 지운 개인정보 0건 | `개인정보`: 지운 뒤 DB의 모든 표, 본문 백업, 덤프를 글, 16진, SHA-256, 솔트로 검색 |
 | 지운 기록이 복원으로 되살아나지 않음 | `되살리지_않음` |
