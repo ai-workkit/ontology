@@ -17,7 +17,7 @@ import (
 // botDeploy 뒤에 bot-deploy의 sql/이 바뀌면 tools/deploysql/check.sh의 정기 검사가 실패함.
 const (
 	botMigrate = "github.com/ai-workkit/bot-deploy/tools/migrate@94d6b9eacbe8180d4015c5db5120a6eb1a2df5a8"
-	botDeploy  = "github.com/ai-workkit/bot-deploy@44bf4ca692ff7b95cdc1a2d4dea5212e5c34f02d"
+	botDeploy  = "github.com/ai-workkit/bot-deploy@a56af90c402be476c9bb9dca5e83faf3911e23cb"
 )
 
 const (
@@ -83,7 +83,7 @@ func DeployGrants(t *testing.T) {
 func RuntimeRoles(t *testing.T) {
 	t.Helper()
 	names := []string{"runtime", "bot_approval", "bot_runtime", "bot_gateway", "bot_dispatcher", "bot_worker", "bot_publisher",
-		"bot_budget_api", "bot_external_worker"}
+		"bot_budget_api", "bot_external_worker", "bot_ontology_collector"}
 	create := psql("-d", "postgres", "-f", botDeployFile(t, "sql/roles/create/runtime.sql"))
 	create.Env = os.Environ()
 	for _, name := range names {

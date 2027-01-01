@@ -30,7 +30,7 @@ import (
 
 // collect/core의 테스트와 같은 판.
 const (
-	botRuntime  = "github.com/ai-workkit/bot-runtime@4c27e2a72aa5f4de85cdb7f51dd30dca4ac831f5"
+	botRuntime  = "github.com/ai-workkit/bot-runtime@78dcc65706b7bd6ed6a7574fb15110777a1fbbc0"
 	temporalCLI = "v1.11.0"
 	inboxDB     = "ontology_ops_inbox_test"
 )

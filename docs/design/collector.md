@@ -121,6 +121,7 @@
 | 본문 대신 출처의 값을 씀 | `워크플로` |
 | 늦게 커밋된 이벤트를 건너뛰지 않음 | `늦게_커밋된_이벤트` |
 | 막힌 이벤트를 커서가 지나가지 않음 | `TestWorkflow_StuckObjectHoldsOnlyCursor`, `워크플로` |
+| inbox DB의 역할이 `inbox`와 자기 커서 말고는 읽거나 쓰지 못함 | `inbox_역할의_권한` |
 | 출처 장애 때 읽기를 멈춤 | `TestWorkflow_StopsReadingDuringOutage` |
 
 이름만 적은 것은 `collect/core/postgres_test.go`의 `TestPostgres` 아래에 있음. bot-runtime의 마이그레이션을 적용한 DB와 Temporal 개발 서버에서 실행함.
@@ -128,9 +129,3 @@
 ## 지표
 
 - 반영 지연, inbox에 밀린 수, 읽은 횟수를 냄. 이름과 경보는 `alerts.md`에 있고 `OTEL_EXPORTER_OTLP_ENDPOINT`가 비면 보내지 않음
-
-## 뒤 이슈에서 정할 것
-
-| 항목 | 이슈 |
-|---|---|
-| 테스트의 inbox 역할을 `bot_ontology_collector`로 바꾸기 | 없음. bot-deploy와 bot-runtime의 고정 커밋을 올릴 때 함 |
