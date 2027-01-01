@@ -13,6 +13,7 @@ API와 수집기가 내는 지표, 그 지표로 울리는 경보. 요구는 `ar
 | `ontology_inbox_backlog` | 게이지 | 없음 | `collector` |
 | `ontology_inbox_reads_total` | 카운터 | `source` | `collector` |
 | `ontology_access_stale_repos` | 게이지 | 없음 | `collector`(GitHub 수집기가 있을 때) |
+| `ontology_index_lag_seconds` | 게이지 | 없음 | `indexer` |
 | `ontology_reconcile_drift_total` | 카운터 | `source`, `type` | `collector reconcile` |
 | `ontology_reconcile_runs_total` | 카운터 | `source`, `type`, `result`(`ok`, `failed`) | `collector reconcile` |
 | `ontology_action_log_runs_total` | 카운터 | `task`(`export`, `backup`, `verify-export`), `result`(`ok`, `broken`, `failed`) | `action-log worker` |
@@ -23,6 +24,7 @@ API와 수집기가 내는 지표, 그 지표로 울리는 경보. 요구는 `ar
 - 부른 쪽이 응답 전에 끊은 요청은 `code`가 `499`이고 실패로 세지 않음. 대신 10초를 넘긴 뒤에 끊었으면 느린 요청이라 실패임
 - 되읽기 실패는 실행기가 `failed`와 `readback_`으로 시작하는 이유로 보낸 것. 다시 보낸 기록은 세지 않고, 실행하기 전에 멈춘 실패도 세지 않음
 - 반영 지연은 관문이 이벤트를 받은 때(`inbox.received_at`)부터 객체를 쓴 때까지. 쓰지 못한 시도도 `retry`로 세어 계속 실패하는 객체가 드러남. DB가 값을 거부해 건너뛴 객체는 세지 않음
+- `ontology_index_lag_seconds`는 검색 색인에 반영하지 않은 가장 이른 변경의 나이. 없으면 0. 지표를 보낼 때마다 DB에서 읽어 색인기가 멈춰 있어도 늘고, 읽지 못하면 0이 아니라 빔. 여러 대가 같은 값을 냄
 - `ontology_inbox_backlog`는 커서 뒤의 이벤트 수. 커서는 가장 느린 수집기를 따르므로 이 수만으로 어느 수집기가 밀렸는지 알 수 없음
 - 두 게이지는 지표를 보낼 때마다 DB에서 셈. 수집이나 예약이 멈춰도 늘어남
 - `ontology_action_log_runs_total`은 끝난 시도의 수. 값의 뜻은 `worm-export.md` 「매일 실행」
@@ -45,6 +47,8 @@ API와 수집기가 내는 지표, 그 지표로 울리는 경보. 요구는 `ar
 | `OntologyCollectorStopped` | 호출 | 운영 수집기가 15분 동안 읽지도 쓰지도 않음, 또는 `collector`의 지표가 없음. 5분 이어짐 |
 | `OntologySyncLate` | 티켓 | 그 밖의 유형에서 목표의 3배(`Thread` 3분, 나머지 6분)를 넘긴 시도가 5%를 넘음. 30분 이어짐 |
 | `OntologyAccessListStale` | 티켓 | 접근 목록을 1시간 넘게 맞추지 못한 저장소가 있음 |
+| `OntologyIndexLate` | 티켓 | 검색 색인이 10분을 넘게 밀림 |
+| `OntologyIndexerStopped` | 티켓 | 지난 7일 안에 나오던 색인기의 지표가 없음. 15분 이어짐 |
 | `OntologyReconcileDriftHigh` | 티켓 | 하루 drift가 20 이상이고 앞 7일 중앙값의 5배를 넘음 |
 | `OntologyReconcileStopped` | 티켓 | 주기의 세 배 동안 끝난 재대조가 없음, 또는 재대조의 지표가 없음 |
 | `OntologyActionLogBroken` | 티켓 | 25시간 안에 `broken`이 있음 |
@@ -53,6 +57,7 @@ API와 수집기가 내는 지표, 그 지표로 울리는 경보. 요구는 `ar
 - 14.4배는 이틀, 6배는 닷새에 한 달 예산을 다 쓰는 속도. 짧은 창은 회복한 뒤에 경보를 빨리 끔
 - 「5건 초과」와 「20 이상」은 요청이나 객체가 적을 때 한두 개로 울리지 않게 하는 값. 운영에서 잰 값이 아니라 다시 정할 수 있음
 - 이벤트가 없으면 반영 지연이 없으므로 멈춘 수집기는 읽은 횟수로 봄. 출처 장애로 재시도가 차서 읽지 않는 동안은 시도가 세어져 울리지 않음
+- 엔진이 문서 하나를 계속 거부해도 `OntologyIndexLate`가 울림. 어느 객체인지는 색인기의 로그 `검색 엔진이 문서를 거부함`에 있음
 - `IpBlock`은 실행 기록과 같은 트랜잭션에서 써 반영 지연이 없음. 게이트웨이와의 대조가 멈춘 것은 `OntologyReconcileStopped`가 봄
 - 액션 기록의 작업은 하루에 한 번 끝나 25시간을 봄. 예약보다 두 시간 넘게 늦으면 울리고, 그 안에 다시 시도해 성공하면 울리지 않음
 - 액션 기록의 프로세스 셋 가운데 하나라도 띄우지 않으면 `OntologyActionLogStopped`가 계속 울림
@@ -75,6 +80,8 @@ tools/alerts.sh   # promtool이 없으면 Docker로 돌림
 | 첫 실패도 셈 | 0에서 시작하지 않음 | `TestMeasureSlow` |
 | 끊긴 요청 | `499`로 바꾸지 않음 | `TestMeasure` |
 | 실패한 시도의 지연 | 쓴 것만 셈 | `TestLag`, `워크플로` |
+| 색인 지연이 멈춘 색인기와 거부된 행에서도 늘어남 | 시도할 때가 된 행만 셈 | `지연` |
+| 색인 지연을 읽지 못하면 비움 | 0을 냄 | `TestIndex_NoLagWithoutDB` |
 | 규칙의 임계값과 창 | 하나씩 바꿈 | `tools/alerts.sh` |
 | 경보마다 두 사례 | 사례를 지움 | `TestEveryAlertHasBothCases` |
 | 호출 경보마다 런북 | 표의 줄이나 절을 지움 | `TestEveryPageHasRunbook` |
@@ -97,5 +104,4 @@ tools/alerts.sh   # promtool이 없으면 Docker로 돌림
 |---|---|
 | Collector가 지표를 받아 Prometheus에 넘기는 길, 규칙 파일을 읽히고 호출로 보내는 설정 | bot-deploy |
 | `action-log`의 `export`, `verify-export`, `backup`의 종료 코드로 울리는 경보 | bot-deploy. 한 번 도는 작업이라 배포 도구가 봄 |
-| 색인 지연 | 없음. OpenSearch 색인이 아직 없음 |
 | `ontology_authz_denied_total`, `ontology_proposals_total` | 없음. 보는 경보가 없음 |

@@ -17,6 +17,7 @@ import (
 
 	"ontology/search"
 	"ontology/search/opensearch"
+	"ontology/telemetry"
 )
 
 const usage = `indexer            바뀐 객체를 검색 색인에 반영함. 멈추라는 신호가 올 때까지 돎
@@ -63,6 +64,14 @@ func connect(ctx context.Context, log *slog.Logger, job func(context.Context, *p
 }
 
 func index(ctx context.Context, db *pgxpool.Pool, store search.Store, log *slog.Logger) error {
+	meters, flush, err := telemetry.Meters(ctx, "ontology-indexer", log)
+	if err != nil {
+		return err
+	}
+	defer flush()
+	if err := search.Measure(meters, db); err != nil {
+		return err
+	}
 	return search.NewIndexer(db, store, log).Run(ctx)
 }
 
