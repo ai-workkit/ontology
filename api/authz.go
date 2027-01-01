@@ -66,13 +66,8 @@ func signedBody(w http.ResponseWriter, r *http.Request, keys map[string][]reqaut
 
 // signedByOne은 signedBody와 같고 부를 수 있는 호출자가 여럿임. 서명한 호출자도 돌려줌.
 func signedByOne(w http.ResponseWriter, r *http.Request, keys map[string][]reqauth.Key, callers []string, limit int64) ([]byte, string, bool) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
-	if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
-		refuse(w, http.StatusRequestEntityTooLarge, "too_large")
-		return nil, "", false
-	}
-	if err != nil {
-		refuse(w, http.StatusBadRequest, "bad_request")
+	body, ok := readBody(w, r, limit)
+	if !ok {
 		return nil, "", false
 	}
 	signer, err := reqauth.Verify(keys, r, body, time.Now())
@@ -85,6 +80,20 @@ func signedByOne(w http.ResponseWriter, r *http.Request, keys map[string][]reqau
 		return nil, "", false
 	}
 	return body, signer, true
+}
+
+// readBody는 본문을 limit까지 읽음. 못 읽으면 응답을 쓰고 false.
+func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+		refuse(w, http.StatusRequestEntityTooLarge, "too_large")
+		return nil, false
+	}
+	if err != nil {
+		refuse(w, http.StatusBadRequest, "bad_request")
+		return nil, false
+	}
+	return body, true
 }
 
 func refuse(w http.ResponseWriter, status int, code string) {

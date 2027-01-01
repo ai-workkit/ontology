@@ -27,7 +27,15 @@ type Columns struct {
 func Indexed() map[string]Columns {
 	all := map[string]Columns{}
 	for name, k := range kinds {
-		all[name] = Columns{table(name), append([]string{k.title}, k.words...), k.lists}
+		all[name] = Columns{table(name), k.texts(), k.lists}
 	}
 	return all
 }
+
+// Equal은 정확 일치를 찾는 SQL과 그 조건에 드는 열.
+func Equal(name string) (sql string, columns []string) {
+	k := kinds[name]
+	return k.equal(name), append([]string{k.title}, k.keys...)
+}
+
+func (s *Searcher) SetWaits(patience, rest time.Duration) { s.patience, s.rest = patience, rest }

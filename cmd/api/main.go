@@ -31,6 +31,8 @@ import (
 	"ontology/defs"
 	"ontology/proposals"
 	"ontology/rules"
+	"ontology/search"
+	"ontology/search/opensearch"
 	"ontology/telemetry"
 )
 
@@ -81,6 +83,7 @@ type settings struct {
 	config           rules.Config
 	botKeys          []byte
 	gate             *proposals.Gate
+	engine           search.Engine // OPENSEARCH_URL이 비면 nil이고 검색의 경로가 없음
 }
 
 func readSettings() (settings, error) {
@@ -126,6 +129,11 @@ func readSettings() (settings, error) {
 	}
 	if s.gate, err = openGate(gate, gateKey); err != nil {
 		return settings{}, err
+	}
+	if os.Getenv("OPENSEARCH_URL") != "" {
+		if s.engine, err = opensearch.New(); err != nil {
+			return settings{}, err
+		}
 	}
 	return s, nil
 }
@@ -273,6 +281,11 @@ func routes(p pools, s settings, meters metric.MeterProvider, log *slog.Logger) 
 		return nil, fmt.Errorf("ONTOLOGY_BOT_KEYS_FILE: %w", err)
 	}
 	mux.Handle("GET /v1/queries/{name}", api.StoredQuery(bots, s.stored, log))
+	if s.engine != nil {
+		searcher := search.NewSearcher(s.engine, log)
+		mux.Handle("POST /v1/search", api.Search(queries, searcher, s.keys, log))
+		mux.Handle("POST /v1/queries/"+api.SearchName, api.BotSearch(bots, searcher, log))
+	}
 	submitter, err := proposals.NewSubmitter(bots, p.queries, s.set, s.actions, s.config, s.gate)
 	if err != nil {
 		return nil, fmt.Errorf("ONTOLOGY_ACTION_CONFIG_FILE: %w", err)

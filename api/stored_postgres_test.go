@@ -40,6 +40,9 @@ func TestStoredQueriesPostgres(t *testing.T) {
 		"볼_수_없는_객체": testStoredHidden,
 		"결과_상한":     testStoredLimit,
 		"시간_상한":     testStoredTimeout,
+		"검색의_숨은_객체": testSearchHidden,
+		"검색의_범위":    testSearchScope,
+		"검색의_로그":    testSearchLog,
 		"봇의_범위":     testStoredScope,
 	}
 	maps.Copy(tests, impactTests)

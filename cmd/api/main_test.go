@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -104,6 +105,9 @@ func setUp(t *testing.T) {
 	t.Setenv("ONTOLOGY_SLACK_WORKSPACE", "T0EXAMPLE")
 	t.Setenv("ONTOLOGY_ACTION_CONFIG_FILE", "../../proposals/testdata/config.json")
 	t.Setenv("ONTOLOGY_APPROVAL_URL", "http://127.0.0.1:1")
+	for _, name := range []string{"OPENSEARCH_URL", "OPENSEARCH_USERNAME", "OPENSEARCH_PASSWORD"} {
+		t.Setenv(name, "")
+	}
 	setFile(t, "ONTOLOGY_APPROVAL_KEY_FILE", keyOf("0b")+"\n")
 	setFile(t, "ONTOLOGY_BOT_KEYS_FILE", botKey(t).PublicKey)
 	setKeys(t, `{"approval": ["`+keyOf("0a")+`"], "bot-runtime": ["`+keyOf("0e")+`"], "bot-record": ["`+keyOf("0b")+`"], "guard": ["`+keyOf("0f")+`"], "publisher": ["`+keyOf("0f")+`"], "ontology-ui": ["`+keyOf("0c")+`", "`+keyOf("0d")+`"]}`)
@@ -278,6 +282,54 @@ func TestPools(t *testing.T) {
 		if mux.ServeHTTP(w, httptest.NewRequest(method, path, nil)); w.Code != want {
 			t.Errorf("%s: 상태 %d, 기대값 %d", request, w.Code, want)
 		}
+	}
+}
+
+// 엔진의 주소가 없으면 검색의 경로가 없고 나머지는 그대로임.
+func TestSearchRoutes(t *testing.T) {
+	setUp(t)
+	ask := func() map[string]int {
+		t.Helper()
+		s, err := readSettings()
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := openPools(t.Context(), s.database)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.close()
+		mux, err := routes(p, s, noop.NewMeterProvider(), slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		statuses := map[string]int{}
+		for request, body := range map[string]string{"POST /v1/search": `{"subject": "person:1", "text": "a"}`, "POST /v1/queries/search": `{"text": "a"}`, "GET /v1/queries/search": ""} {
+			method, path, _ := strings.Cut(request, " ")
+			r := httptest.NewRequest(method, path, strings.NewReader(body))
+			key, err := reqauth.ParseKey(keyOf("0c"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			reqauth.Sign(r, []byte(body), "ontology-ui", key, time.Now())
+			r.Header.Set("Authorization", "Bearer "+botToken(t, "query", "queries", "search"))
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			statuses[request] = w.Code
+		}
+		return statuses
+	}
+	// 503은 경로가 있어 DB에 접속하려 했다는 뜻임
+	if got, want := ask(), map[string]int{"POST /v1/search": 404, "POST /v1/queries/search": 405, "GET /v1/queries/search": 503}; !maps.Equal(got, want) {
+		t.Errorf("엔진이 없을 때 %v, 기대값 %v", got, want)
+	}
+	t.Setenv("OPENSEARCH_URL", "http://127.0.0.1:1")
+	if got, want := ask(), map[string]int{"POST /v1/search": 503, "POST /v1/queries/search": 503, "GET /v1/queries/search": 503}; !maps.Equal(got, want) {
+		t.Errorf("엔진이 있을 때 %v, 기대값 %v", got, want)
+	}
+	t.Setenv("OPENSEARCH_URL", "http://search.example")
+	if _, err := readSettings(); err == nil || !strings.Contains(err.Error(), "OPENSEARCH_URL") {
+		t.Errorf("https가 아닌 엔진: 오류 %v", err)
 	}
 }
 

@@ -2,12 +2,12 @@
 
 - 이슈: #30. 근거: ADR-0003, `architecture.md` 「저장소」
 - 검색 색인은 Postgres에서 다시 만드는 파생 색인임. 원본도 권한의 기준도 Postgres임
-- 코드: `search/`(색인기, 재색인, 찾기, 엔진 인터페이스), `search/opensearch`(OpenSearch), `search/searchtest`(가짜 엔진과 엔진이 지킬 계약), `cmd/indexer`, `migrations/0036_search_outbox.sql`, `migrations/0037_search_outbox_access.sql`
+- 코드: `search/`(색인기, 재색인, 찾기, 엔진 인터페이스), `api/search.go`(처리기), `search/opensearch`(OpenSearch), `search/searchtest`(가짜 엔진과 엔진이 지킬 계약), `cmd/indexer`, `migrations/0036_search_outbox.sql`, `migrations/0037_search_outbox_access.sql`, `migrations/0038_search_exact.sql`
 
 | 조각 | 상태 |
 |---|---|
-| 아웃박스, 색인기, 표지 거름, OpenSearch 엔진(한국어 형태소 분석), 재색인, `cmd/indexer` | 있음 |
-| 질의 API, 정확 일치로 넘어가기, 지연 지표 | 없음. 이 문서의 「다음 조각」 |
+| 아웃박스, 색인기, 표지 거름, OpenSearch 엔진(한국어 형태소 분석), 재색인, `cmd/indexer`, 질의 API, 정확 일치로 넘어가기 | 있음 |
+| 지연 지표 | 없음. 이 문서의 「다음 조각」 |
 
 ## 색인하는 것
 
@@ -81,7 +81,7 @@
 
 ## 찾기와 표지
 
-`search.Find`는 `authz.Decider.As`가 연 트랜잭션에서만 씀.
+`search.Find`는 `authz.Decider.As`나 `authz.Bots.As`가 연 트랜잭션에서만 씀. API는 `search.Searcher`로 부름(「엔진이 멈췄을 때」).
 
 1. 엔진에 주체가 통과하는 표지를 함께 넘김. 엔진은 문서의 표지가 모두 그 안에 든 것만 돌려줌
 2. 엔진이 준 ID를 Postgres에서 다시 읽음. 행 보안을 통과하고 지워지지 않은 객체만 남음
@@ -91,6 +91,59 @@
 - 2만으로도 새지 않음. 1은 볼 수 없는 문서가 쪽을 채우지 않게 하려는 것
 - 엔진이 센 수를 받지 않음. 인터페이스에 자리가 없음. `More`는 2를 통과한 객체가 한 쪽을 넘을 때만 참임
 - 후보를 1,000개까지 보고도 쪽을 채우지 못하면 찾은 만큼만 돌려줌. 이 사실을 응답에 적으면 볼 수 없는 객체가 있다는 것을 알리게 되어 적지 않음
+
+## 질의 API
+
+| 경로 | 부르는 쪽 | 주체 |
+|---|---|---|
+| `POST /v1/search` | `ontology-ui`의 서명 | 본문의 `subject`(`person:`만) |
+| `POST /v1/queries/search` | 봇 토큰(`wltoken.v1`). `scope`가 `query`이고 `queries`에 `search`가 있어야 함 | 요청자, 예약 실행이면 소유 팀. 봇의 `data_scope`로 표지를 좁힘(`authz.md` 「봇이 읽을 때」) |
+
+```json
+{"subject": "person:123", "text": "결제 오류", "types": ["Issue", "Doc"], "limit": 20}
+```
+
+```json
+{"results": [{"type": "Issue", "id": "issue:I_1", "title": "결제 오류가 남"}], "more": false, "index": "ok"}
+```
+
+- 봇의 본문에는 `subject`가 없음. 적으면 400
+- `text`는 200자, `limit`은 100개(없으면 20), 본문은 8KiB까지. `types`가 비면 색인하는 모든 유형
+- 찾는 말은 본문으로만 받음. 주소에 두면 프록시의 접근 로그에 남음. 이 서버의 로그에도 찾는 말과 주체를 적지 않음
+- `more`는 볼 수 있는 결과가 더 있다는 뜻. 다음 쪽과 전체 수는 없음. 말을 더 적어 좁힘
+- 오류의 `code`는 `query.md`와 `stored-queries.md`의 것과 같음. 기한은 10초
+- 검색을 허용한 봇은 색인하는 유형 모두의 제목을 자기 범위 안에서 읽음. 저장된 질의처럼 속성을 고르지 못하므로 봇 정의의 `queries`에 `search`를 넣을 때 이것을 봄
+- `search`는 저장된 질의의 이름으로 쓰지 못함(`NewStored`). 같은 이름이면 그 질의를 허용한 봇에게 검색까지 열림
+- `OPENSEARCH_URL`이 비면 두 경로를 만들지 않음. `POST /v1/search`는 404, `POST /v1/queries/search`는 405이고 다른 경로는 그대로임
+
+## 엔진이 멈췄을 때
+
+엔진이 오류를 주거나 늦으면 같은 요청을 Postgres에서 정확 일치로 다시 찾고 응답에 `"index": "unavailable"`을 적음. 상태는 200임.
+
+- 찾는 것: ID가 같거나, 제목, `Issue.key`, `Team.slug`가 대소문자를 무시하고 같은 객체. 유형과 ID의 순서
+- ID는 대소문자까지 같아야 함. 대소문자만 다른 ID는 다른 객체일 수 있고, 기본 키의 인덱스를 그대로 씀
+- 행 보안을 통과한 것만 읽으므로 `results`와 `more`에 볼 수 없는 객체가 드러나지 않음. `index`는 엔진의 상태만 뜻함
+
+| 엔진 | 동작 |
+|---|---|
+| 접속을 거부하거나 오류를 줌 | 바로 정확 일치. 다음 요청은 다시 엔진을 부름 |
+| 느림 | 한 요청이 엔진을 기다리는 시간은 쪽을 모두 합해 3초. 넘으면 정확 일치. 그 뒤 10초 동안은 엔진을 부르지 않음 |
+| 요청의 기한 10초가 먼저 끝남 | 504. 엔진의 장애로 보지 않음 |
+
+- 기다리는 동안 DB 연결을 쥐고 있음. 질의의 풀이 6개라, 쉬지 않으면 엔진 하나가 느릴 때 다른 질의까지 연결을 기다림
+- 3초는 막 뜬 엔진의 첫 찾기가 2~3초 걸린 것(객체 30만 개)에 맞춤. 넘으면 정확 일치로 답하고 10초 뒤에 다시 부름
+- 쉬는 시간은 프로세스마다 따로 셈
+- 넘어갈 때마다 로그 `검색 엔진을 쓰지 못해 정확 일치로 찾음`에 오류의 종류를 적음. 쉬는 동안은 적지 않음
+
+### 인덱스
+
+열마다 대소문자를 무시하는 collation(`search_text`)의 hash 인덱스를 둠(`migrations/0038_search_exact.sql`).
+
+- `lower(<열>)` 인덱스는 쓰지 못함. `lower()`는 leakproof가 아니라 행 보안의 조건보다 먼저 계산하지 못하고, 인덱스가 있어도 표 전체를 읽음. 이슈 30만 개에서 9초가 걸림. collation의 `=`은 leakproof라 인덱스를 타고 1ms가 안 걸림
+- hash인 이유: btree는 2,704바이트를 넘는 제목을 거부해 수집기의 쓰기가 실패함
+- 같은 글자를 다르게 적은 것(한글의 자모를 나눠 적은 제목)도 같게 봄
+- 만드는 동안 그 표의 쓰기가 막히고, 한 트랜잭션이라 모두 끝날 때 함께 풀림. PR 20만, 이슈 10만 개에서 13개를 만드는 데 1.5~2.1초(노트북의 컨테이너에서 세 번 잰 값). 그동안 수집기의 쓰기가 기다림
+- ICU가 든 Postgres가 있어야 함. 없으면 마이그레이션이 실패함. ICU의 판이 바뀌면 Postgres가 collation의 버전이 다르다고 경고함. 그때 `*_search_idx`와 `*_search_*_idx`를 `REINDEX`하고 `ALTER COLLATION search_text REFRESH VERSION`을 실행함. 하지 않으면 엔진이 멈춘 동안의 정확 일치가 빠뜨릴 수 있음
 
 ## 색인
 
@@ -145,15 +198,12 @@
 | `OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD` | 함께 적음. 둘 다 비면 계정 없이 접속함 |
 | `SSL_CERT_FILE` | 사설 CA를 쓸 때 그 인증서 |
 
+- 질의 API도 `OPENSEARCH_*`와 `SSL_CERT_FILE`을 읽음(`query.md` 「설정」)
+
 - OpenSearch에 `analysis-nori` 플러그인이 있어야 함. 기본 이미지에는 없음. 없으면 재색인이 첫 단계에서 실패함
 - 색인기의 계정에 필요한 것: `ontology-search*`의 별칭 보기, 쓰기, 색인 만들기와 지우기, 별칭 바꾸기. 찾는 쪽은 `ontology-search`의 읽기만
 
 ## 다음 조각
-
-엔진이 멈췄을 때(`search.ErrUnavailable`)
-
-- API는 같은 요청을 정확 일치로 다시 함. 대소문자를 무시하고 ID, 제목, `Issue.key`, `Team.slug`가 찾는 말과 같은 객체만 냄. 응답에 `index: unavailable`을 적음
-- `lower(<열>)` 인덱스를 유형마다 둠. 없으면 엔진이 멈춘 동안 모든 검색이 표 전체를 읽음
 
 `ontology_index_lag_seconds`는 지금에서 가장 이른 `queued_at`을 뺀 값. #37의 지표가 병합된 뒤 `cmd/indexer`에서 냄
 
@@ -167,6 +217,8 @@
 | 논리 복제 | 복제 슬롯이 밀리면 WAL이 디스크를 채움. 색인기의 장애가 원본으로 번짐 |
 | 재색인할 객체를 모두 아웃박스에 넣음 | `ontology_derive`에 `INSERT`를 더해야 함. 바뀐 객체가 수십만 행의 뒤에 서고 지연 지표가 재색인마다 오름 |
 | 엔진의 거름만 믿음 | 색인이 늦는 동안 거둔 권한이 살아 있음 |
+| 봇의 검색을 새 토큰 범위로 나눔 | `wltoken.v1`의 `scope`를 늘리면 bot-runtime과 함께 v2로 올려야 함. `queries`의 이름 하나로도 봇마다 허용함 |
+| 엔진이 멈추면 503 | 이슈 키나 제목을 그대로 아는 사람까지 막음. ADR-0003이 정확 일치를 정함 |
 | 새 역할 `ontology_indexer` | bot-deploy에 역할과 비밀번호를 더해야 함. 읽는 범위는 `ontology_derive`와 같음. 나눌 이유가 생기면 0037의 권한만 옮기면 됨 |
 
 ## 확인
@@ -184,3 +236,15 @@
 | 엔진이 버전과 표지를 지킴 | `searchtest.Check`, `searchtest.CheckReindex`. 메모리의 가짜와 OpenSearch가 함께 통과함 |
 | OpenSearch를 죽였다 살려도 그 사이의 변경, 삭제, 거둔 표지가 반영됨 | `search/opensearch`의 `장애와_복구` |
 | 표지가 1,024개를 넘는 사람, 지워진 색인 | `search/opensearch`의 `많은_표지`, `지워진_색인` |
+| 볼 수 없는 객체를 넣기 전과 뒤의 응답이 같음. 엔진이 살아 있을 때와 멈췄을 때 모두 | `api`의 `검색의_숨은_객체` |
+| 봇은 요청자와 봇 정의의 범위에 모두 드는 것만 찾음 | `api`의 `검색의_범위` |
+| 찾는 말과 주체가 로그에 없음 | `api`의 `검색의_로그`, `TestSearch` |
+| 정확 일치의 표지, 삭제, `more` | `정확_일치` |
+| 행 보안 아래에서 조건마다 인덱스를 탐 | `정확_일치의_인덱스` |
+| 엔진의 장애, 느린 엔진, 쉬는 시간, 끝난 요청 | `멈춘_엔진`, `느린_엔진`, `끝난_요청`, `search/opensearch`의 `장애와_복구` |
+| 엔진의 설정이 없으면 경로가 없음 | `cmd/api`의 `TestSearchRoutes` |
+| 저장된 질의에 `search`라는 이름을 쓰지 못함 | `TestStoredSearchIsReserved` |
+
+## 한계
+
+- 응답까지 걸린 시간은 색인이 늦는 동안 볼 수 없게 된 객체의 수에 영향을 받음. 그런 후보가 100개를 넘으면 엔진을 한 번 더 부름. 정확 일치도 제목이 같은 숨은 객체가 많으면 늦어짐. 응답의 내용으로는 드러나지 않음
