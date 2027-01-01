@@ -113,3 +113,42 @@ func TestMetricsExist(t *testing.T) {
 		t.Error("규칙이 보는 지표가 없음")
 	}
 }
+
+// 호출을 받은 사람이 경보 이름으로 절차를 찾을 수 있어야 함.
+func TestEveryPageHasRunbook(t *testing.T) {
+	index, err := os.ReadFile("../runbooks/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r rules
+	read(t, "ontology.yaml", &r)
+	pages := map[string]bool{}
+	for _, group := range r.Groups {
+		for _, rule := range group.Rules {
+			if rule.Labels["severity"] == "page" {
+				pages[rule.Alert] = true
+			}
+		}
+	}
+	listed := map[string]bool{}
+	for _, row := range regexp.MustCompile("(?m)^\\| `(\\w+)` \\| \\[[^]]+\\]\\(([a-z-]+\\.md)#([a-z]+)\\) \\|$").FindAllStringSubmatch(string(index), -1) {
+		name, file, anchor := row[1], row[2], row[3]
+		listed[name] = true
+		text, err := os.ReadFile("../runbooks/" + file)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		if anchor != strings.ToLower(name) || !strings.Contains(string(text), "\n## "+name+"\n") {
+			t.Errorf("%s의 절이 %s에 없음", name, file)
+		}
+		if !pages[name] {
+			t.Errorf("%s는 호출 경보가 아님", name)
+		}
+	}
+	for name := range pages {
+		if !listed[name] {
+			t.Errorf("%s의 런북이 없음", name)
+		}
+	}
+}

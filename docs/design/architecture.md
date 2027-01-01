@@ -291,7 +291,7 @@ ops-board 집계(DDSketch 시간 창) ──────┘                     
 
 - 규칙과 지표의 뜻, 정한 임계값은 `alerts.md`에 있다. 색인 지연과 액션 기록 내보내기 실패의 규칙은 아직 없다
 - DB 경보(주 노드 없음, 동기 대기 없음, 백업 나이, 복구 리허설 실패)는 bot-deploy 경보 규칙에 있다
-- 호출 경보마다 런북을 `ontology` 저장소 `docs/runbooks/`에 둔다
+- 호출 경보마다 런북을 `ontology` 저장소 `docs/runbooks/`에 둔다. 리허설은 `tools/rehearse/run.sh`로 돌리고 기록은 `docs/runbooks/rehearsals.md`에 남긴다
 - 대사: bot-record 일일 대사에 온톨로지를 넣는다. 그날 BotRun 객체 수와 bot-record trace 수, Proposal 수와 bot-approval `proposed` 사건 수가 같아야 한다
 
 ### 용량

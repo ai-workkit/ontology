@@ -51,6 +51,8 @@ API와 수집기가 내는 지표, 그 지표로 울리는 경보. 요구는 `ar
 - `IpBlock`은 실행 기록과 같은 트랜잭션에서 써 반영 지연이 없음. 게이트웨이와의 대조가 멈춘 것은 `OntologyReconcileStopped`가 봄
 - drift는 9일치 자료가 있어야 견줌. Prometheus의 보관 기간이 그보다 길어야 함
 
+- 호출 경보마다 런북이 `docs/runbooks/`에 있음
+
 ## 확인
 
 ```sh
@@ -58,6 +60,7 @@ tools/alerts.sh   # promtool이 없으면 Docker로 돌림
 ```
 
 - 경보마다 울리는 사례와 울리지 않는 사례가 `docs/alerts/*_test.yaml`에 있음
+- `tools/rehearse/run.sh`는 실제 프로세스와 Prometheus로 호출 경보 넷을 울리고 런북의 명령을 실행한 뒤 복구까지 봄. 13분쯤 걸려 CI에서는 돌리지 않음. 기록은 `docs/runbooks/rehearsals.md`
 
 | 안전장치 | 빼는 방법 | 실패하는 테스트 |
 |---|---|---|
@@ -67,6 +70,7 @@ tools/alerts.sh   # promtool이 없으면 Docker로 돌림
 | 실패한 시도의 지연 | 쓴 것만 셈 | `TestLag`, `워크플로` |
 | 규칙의 임계값과 창 | 하나씩 바꿈 | `tools/alerts.sh` |
 | 경보마다 두 사례 | 사례를 지움 | `TestEveryAlertHasBothCases` |
+| 호출 경보마다 런북 | 표의 줄이나 절을 지움 | `TestEveryPageHasRunbook` |
 | 규칙의 지표 이름 | 이름을 바꿈 | `TestMetricsExist` |
 
 ## 한계
