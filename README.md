@@ -1337,6 +1337,7 @@ $ bin/ontology -d <저널> check
   - `retention`: 월 파티션과 보관 기간의 경계, 지워진 객체의 정리, Temporal 예약을 확인함. Temporal 개발 서버는 테스트가 내려받아 띄움.
 - `deploy-sql`(`.github/workflows/deploy-sql.yml`)은 매일 `tools/deploysql/check.sh`를 실행함. 통합 테스트가 고정한 커밋(`internal/pgtest/pgtest.go`의 `botDeploy`) 뒤에 bot-deploy main의 `sql/`이 바뀌었으면 실패함. 실패하면 고정 커밋을 올림.
 - `compat`(`.github/workflows/compat.yml`)은 이전 버전의 DB 테스트를 지금 `migrations/`를 적용한 DB에서 실행함(`tools/compat/run.sh`). 이전 버전을 고르는 규칙은 `docs/design/compat-ci.md`에 있음.
+- `image`(`.github/workflows/image.yml`)는 `tools/image/check.sh`로 서비스 이미지를 두 아키텍처로 만들어 검사함. 발행하지 않음.
 - `migration-number`(`.github/workflows/migrations.yml`)는 PR을 기준 브랜치의 최신 커밋과 병합한 결과에서 `migrations/`의 번호가 겹치면 실패함. 병합 충돌이 있어도 대조할 수 없어 실패함.
   - `main`의 `migrations/`가 바뀌면 `.github/workflows/migrations-rerun.yml`이 열린 PR의 이 검사를 다시 실행함. 다시 실행하지 못한 PR이 있으면 그 번호를 적고 실패함.
   - 번호가 겹친 PR은 자기 파일의 번호를 올려 다시 push함.
@@ -1502,6 +1503,16 @@ go run ./cmd/indexer reindex   # 색인을 처음부터 다시 만듦
 
 - 첫 설치, OpenSearch를 잃은 뒤, DB를 시점 복구한 뒤, 색인의 매핑을 바꾼 뒤에는 `reindex`를 한 번 실행함. 돌고 있는 색인기를 멈추지 않아도 됨.
 - 환경 변수, 필요한 플러그인과 권한은 `docs/design/search.md` 「명령」에 있음.
+
+#### 서비스 이미지
+
+```sh
+tools/image/build.sh arm64 --load -t ontology:dev   # 이 기계에서 쓸 이미지
+tools/image/check.sh                                # 두 아키텍처를 만들어 검사하고 지움
+```
+
+- 이미지 하나에 `api`, `collector`, `indexer`, `retention`, `action-log`와 정의, `migrations/`가 들어 있음. Docker가 필요함.
+- 명령마다 필요한 환경 변수와 DB 역할은 `docs/design/image.md`에 있음.
 
 #### 액션 유형 정의
 
