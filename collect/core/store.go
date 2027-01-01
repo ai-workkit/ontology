@@ -54,6 +54,9 @@ func (s *Store) Now(ctx context.Context) (now time.Time, err error) {
 
 // Sync는 객체 하나를 출처에서 다시 읽어 씀. 같은 객체에 몇 번을 불러도 결과가 같음.
 func (s *Store) Sync(ctx context.Context, src Source, ref Ref) (Result, error) {
+	if batch, ok := src.(Batch); ok {
+		return batch.SyncAll(ctx, s.db, ref)
+	}
 	observed, err := s.Now(ctx)
 	if err != nil {
 		return "", err

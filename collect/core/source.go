@@ -35,6 +35,12 @@ type Source interface {
 	Fetch(context.Context, Ref) (Snapshot, error)
 }
 
+// Batch는 한 번 읽은 것이 객체 하나가 아닌 수집기가 Source에 더해 구현함. 예: 파일 하나에 서비스가 여럿인 카탈로그.
+// Store.Sync가 Fetch 대신 부르고, 순서와 삭제를 스스로 지켜야 함.
+type Batch interface {
+	SyncAll(ctx context.Context, db DB, ref Ref) (Result, error)
+}
+
 var (
 	// ErrGone은 출처에서 지워졌거나 접근할 수 없게 된 객체. deleted_at을 적음. 인증 실패에는 쓰지 않음.
 	ErrGone = errors.New("출처에 없는 객체")

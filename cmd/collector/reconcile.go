@@ -67,6 +67,11 @@ func reconcileJobs(ctx context.Context, log *slog.Logger) ([]reconcile.Job, erro
 		return nil, errors.New("GitHub 수집기에 목록이 없음")
 	}
 	jobs := reconcile.GitHub(source, db, log)
+	services, err := newCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("수집기 catalog: %w", err)
+	}
+	jobs = append(jobs, reconcile.Catalog(services, db, log)...)
 
 	issues, err := newIssue(ctx)
 	if err != nil {

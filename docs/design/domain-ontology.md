@@ -32,7 +32,7 @@ ai-workkit이 다루는 업무 대상을 객체 유형과 링크 유형으로 �
 | 유형 | 주요 속성 | 출처 | 신선도(웹훅 p95 / 재대조) | 쓰는 쪽 |
 |---|---|---|---|---|
 | `Repo` | `full_name`, `default_branch`, `visibility`, `archived`, `topics`, `codeowners_sha` | GitHub REST·웹훅 `repository` | 2분 / 6시간 | `source:github` |
-| `Service` | `name`, `tier`(1~3), `runtime`, `deploy_target`, `slo_ref` | 서비스 카탈로그 파일(저장소 안 `service.yaml`) | 2분(push 웹훅) / 6시간 | `source:catalog` |
+| `Service` | `name`, `tier`(1~3), `runtime`, `deploy_target`, `slo_ref` | 서비스 카탈로그 파일(저장소의 맨 위 `service.yaml`, `collect-catalog.md`). `tier`는 아직 쓰지 않음 | 2분(push 웹훅) / 6시간 | `source:catalog` |
 | `PullRequest` | `number`, `title`, `state`, `draft`, `author`, `base`, `head_sha`, `merge_sha`, `merged_at`, `closed_at`, `changed_paths_ref`, `changed_paths`, `labels` | GitHub 웹훅 `pull_request` | 2분 / 1시간(열린 것만) | `source:github` |
 | `Commit` | `sha`, `author_login`, `committed_at`, `message_title`, `paths_ref` | GitHub 웹훅 `push` | 2분 / 6시간 | `source:github` |
 | `Finding` | `rule_id`, `rule_version`, `path`, `line`, `severity`, `severity_raw`, `category`, `review_sha`, `label`(action, 6분류), `applied_before_merge`(derived), `outdated_7d`(derived) | review-bot 실행 기록(bot-record span), 사람 라벨은 액션 | 실행 직후 / 하루 | `source:botrun` |
@@ -186,7 +186,7 @@ downstream: E <-calls*1..4- Endpoint -endpoint_of-> Service -service_in_repo-> R
 ```
 
 - `calls` 역방향 4단계까지는 Postgres 재귀 질의로 충분하다(architecture.md 「저장소」). 단계 상한은 API가 강제한다
-- 저장된 질의 `impact`로 있다. 서비스에 건 알림과 갈래마다의 뜻은 `stored-queries.md` 「영향 범위」. `calls`와 `service_in_repo`를 쓰는 수집기가 아직 없어 뒤 단계는 빈다
+- 저장된 질의 `impact`로 있다. 서비스에 건 알림과 갈래마다의 뜻은 `stored-queries.md` 「영향 범위」. `calls`를 쓰는 수집기가 아직 없어 부르는 쪽은 빈다
 - 결과에 각 Service의 담당 Team과 온콜 정보를 붙여 알릴 대상을 정한다
 
 ### 업무 보드

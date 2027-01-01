@@ -21,7 +21,7 @@ const (
 	giveUpAfter = 10                 // 연달아 이만큼 실패하면 출처나 DB의 장애로 보고 멈춤
 )
 
-// GitHubSource는 *github.Source. List는 끝까지 읽지 못하면 오류를 돌려줌.
+// GitHubSource는 *github.Source나 *catalog.Source. List는 끝까지 읽지 못하면 오류를 돌려줌.
 type GitHubSource interface {
 	core.Source
 	List(ctx context.Context, typ string, since time.Time, visit func(core.Ref) error) error
@@ -29,9 +29,18 @@ type GitHubSource interface {
 
 // GitHub은 GitHub의 유형마다의 재대조. db는 ontology_sync로 접속한 풀.
 func GitHub(source GitHubSource, db *pgxpool.Pool, log *slog.Logger) []Job {
+	return jobsOf(source, db, log, "Repo", "PullRequest", "Commit", "CheckRun")
+}
+
+// Catalog는 저장소의 서비스 카탈로그의 재대조. source는 *catalog.Source.
+func Catalog(source GitHubSource, db *pgxpool.Pool, log *slog.Logger) []Job {
+	return jobsOf(source, db, log, "Service")
+}
+
+func jobsOf(source GitHubSource, db *pgxpool.Pool, log *slog.Logger, types ...string) []Job {
 	g := &gitHub{source, db, core.NewStore(db), log}
 	var jobs []Job
-	for _, typ := range []string{"Repo", "PullRequest", "Commit", "CheckRun"} {
+	for _, typ := range types {
 		jobs = append(jobs, Job{Source: source.Name(), Type: typ, Run: func(ctx context.Context) (Report, error) { return g.reconcile(ctx, typ) }})
 	}
 	return jobs
@@ -50,6 +59,8 @@ var absent = map[string]string{
 	"Repo":        `SELECT id FROM obj_repo WHERE deleted_at IS NULL AND observed_at < $1 ORDER BY id`,
 	"PullRequest": `SELECT id FROM obj_pull_request WHERE deleted_at IS NULL AND observed_at < $1 AND (state IS NULL OR state = 'open') ORDER BY id`,
 	"CheckRun":    `SELECT id FROM obj_check_run WHERE deleted_at IS NULL AND observed_at < $1 AND status IS DISTINCT FROM 'completed' ORDER BY id`,
+	// 카탈로그는 저장소마다 읽음
+	"Service": `SELECT DISTINCT l.to_id FROM link_service_in_repo l JOIN obj_service s ON s.id = l.from_id WHERE s.deleted_at IS NULL AND s.observed_at < $1 ORDER BY 1`,
 }
 
 // inRepo는 저장소에 딸린 객체 o와 그 저장소의 ID.

@@ -105,7 +105,7 @@ func TestReconcileJobs(t *testing.T) {
 	var ids []string
 	for _, job := range jobs {
 		ids = append(ids, strings.TrimPrefix(job.ID(), "reconcile-"))
-		if job.Source == "github" { // 실제 api.github.com을 부름
+		if job.Source == "github" || job.Source == "catalog" { // 실제 api.github.com을 부름
 			continue
 		}
 		want := map[string]reconcile.Report{"issue": {Listed: 1, Drift: 1}, "incident": {Drift: 1}, "deploy": {Drift: 2}, "gateway:edge-1": {Drift: 1}, "opsboard": {Drift: 2}}[job.Source]
@@ -119,7 +119,7 @@ func TestReconcileJobs(t *testing.T) {
 		}
 	}
 	slices.Sort(ids)
-	if want := []string{"alert-Alert", "deploy-Deploy", "gateway:edge-1-IpBlock", "github-CheckRun", "github-Commit", "github-PullRequest", "github-Repo",
+	if want := []string{"alert-Alert", "catalog-Service", "deploy-Deploy", "gateway:edge-1-IpBlock", "github-CheckRun", "github-Commit", "github-PullRequest", "github-Repo",
 		"incident-Incident", "issue-Issue", "opsboard-Alert"}; !slices.Equal(ids, want) {
 		t.Errorf("재대조 %q, 기대값 %q", ids, want)
 	}

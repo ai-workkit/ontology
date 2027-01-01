@@ -39,4 +39,5 @@ var intervals = map[string]time.Duration{
 	"Issue":       time.Hour,
 	"PullRequest": time.Hour,
 	"Repo":        6 * time.Hour,
+	"Service":     6 * time.Hour,
 }

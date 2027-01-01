@@ -1417,6 +1417,7 @@ go run ./cmd/collector endpoint          # ops-board가 내보낸 시간별 지�
 
 - bot-runtime inbox의 이벤트가 가리키는 객체를 출처 API에서 다시 읽어 객체 저장소에 씀. 이벤트 본문의 값은 쓰지 않음.
 - GitHub의 저장소, PR, 커밋, 체크를 읽음(`docs/design/collect-github.md`). 읽기 전용 GitHub App의 설정이 없으면 시작하지 않음.
+- 같은 GitHub App으로 저장소의 맨 위에 있는 `service.yaml`을 읽어 `Service`와 그 저장소를 씀. 파일 형식은 `docs/design/collect-catalog.md`에 있음.
 - GitHub과 Jira의 이슈를 읽음. 둘 다 설정하지 않으면 시작하지 않음. 설정과 `reconcile-issue`의 동작은 `docs/design/collect-issue.md`에 있음.
 - 알림, 장애, 배포 수집기는 출처의 환경 변수가 있을 때 켜짐.
 - Slack 스레드 수집기는 `SLACK_TEAM`이 있을 때 켜짐. 글의 내용은 저장하지 않고 스레드는 그 방의 구성원에게만 보임(`docs/design/collect-slack.md`).
