@@ -14,6 +14,10 @@ func (x *Indexer) Step(ctx context.Context, conn *pgx.Conn) (int, error) { retur
 
 func (x *Indexer) SetPoll(d time.Duration) { x.poll = d }
 
+func SetCopyWait(d time.Duration) { copyWait = d }
+
+const CopyAttempts = copyAttempts
+
 // Columns는 유형 하나의 표와 색인하는 열.
 type Columns struct {
 	Table        string

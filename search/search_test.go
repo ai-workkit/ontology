@@ -11,7 +11,11 @@ import (
 	"ontology/search/searchtest"
 )
 
-func TestMemory(t *testing.T) { searchtest.Check(t, &searchtest.Memory{}) }
+func TestMemory(t *testing.T) {
+	var engine searchtest.Memory
+	searchtest.Check(t, &engine)
+	searchtest.CheckReindex(t, &engine)
+}
 
 func read(t *testing.T, path string) string {
 	t.Helper()

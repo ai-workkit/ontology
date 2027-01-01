@@ -40,8 +40,13 @@ var byTable = func() map[string]string {
 
 func table(name string) string { return "obj_" + defs.TableName(name) }
 
-// read는 ID의 목록($1)으로 지워지지 않은 객체를 읽는 SQL.
-func (k kind) read(name string) string {
+const (
+	byIDs = "id = ANY ($1)"
+	after = "id > $1 ORDER BY id LIMIT $2"
+)
+
+// read는 where(byIDs나 after)에 맞는, 지워지지 않은 객체를 읽는 SQL.
+func (k kind) read(name, where string) string {
 	keywords := "'{}'::text[]"
 	if len(k.words) > 0 {
 		keywords = "ARRAY[" + strings.Join(k.words, ", ") + "]"
@@ -49,5 +54,5 @@ func (k kind) read(name string) string {
 	for _, list := range k.lists {
 		keywords += " || " + list
 	}
-	return fmt.Sprintf("SELECT id, coalesce(%s, ''), array_remove(%s, NULL), markings FROM %s WHERE id = ANY ($1) AND deleted_at IS NULL", k.title, keywords, table(name))
+	return fmt.Sprintf("SELECT id, coalesce(%s, ''), array_remove(%s, NULL), markings FROM %s WHERE deleted_at IS NULL AND %s", k.title, keywords, table(name), where)
 }

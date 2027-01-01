@@ -112,7 +112,7 @@ func (x *Indexer) step(ctx context.Context, conn *pgx.Conn) (int, error) {
 		if !ok {
 			return 0, fmt.Errorf("색인하지 않는 표 %s가 아웃박스에 있음", from)
 		}
-		found, err := documents(ctx, conn, name, kinds[name], list)
+		found, err := documents(ctx, conn, name, kinds[name], byIDs, list)
 		if err != nil {
 			return 0, err
 		}

@@ -25,6 +25,19 @@ type Engine interface {
 	Search(ctx context.Context, q Query) ([]Hit, error)
 }
 
+// Store는 색인을 새로 만들 수 있는 검색 엔진. 지킬 것은 searchtest.CheckReindex가 확인함.
+type Store interface {
+	Engine
+	// Create는 끝내지 못한 재색인의 색인을 지우고 빈 색인을 만듦. 이때부터 Apply는 이 색인에도 씀. Search는 아직 보지 않음.
+	Create(ctx context.Context) (index string, err error)
+	// Copy는 index에만 씀. 거부와 오류는 Apply와 같음.
+	Copy(ctx context.Context, index string, changes []Change) (rejected map[string]error, err error)
+	// Promote는 Search가 index를 보게 하고 전에 보던 색인을 지움. 둘은 한 번에 바뀜.
+	Promote(ctx context.Context, index string) error
+	// Discard는 Promote하지 않은 index를 지움.
+	Discard(ctx context.Context, index string) error
+}
+
 // Change는 문서 하나의 새 상태. Document가 nil이면 지움.
 type Change struct {
 	ID       string
@@ -116,7 +129,7 @@ func titles(ctx context.Context, tx pgx.Tx, hits []Hit) (map[string]string, erro
 		if !ok {
 			return nil, fmt.Errorf("검색 엔진이 모르는 유형 %q를 줌", name)
 		}
-		documents, err := documents(ctx, tx, name, k, list)
+		documents, err := documents(ctx, tx, name, k, byIDs, list)
 		if err != nil {
 			return nil, err
 		}
@@ -131,9 +144,9 @@ type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-// documents는 접속한 역할에게 보이는, 지워지지 않은 객체의 지금 상태.
-func documents(ctx context.Context, db querier, name string, k kind, ids []string) (map[string]*Document, error) {
-	rows, err := db.Query(ctx, k.read(name), ids)
+// documents는 접속한 역할에게 보이는, 지워지지 않은 객체의 지금 상태. where와 args는 read의 것.
+func documents(ctx context.Context, db querier, name string, k kind, where string, args ...any) (map[string]*Document, error) {
+	rows, err := db.Query(ctx, k.read(name, where), args...)
 	if err != nil {
 		return nil, fmt.Errorf("%s 읽기: %w", name, err)
 	}

@@ -1,0 +1,20 @@
+{
+  "settings": {
+    "analysis": {
+      "tokenizer": {"korean": {"type": "nori_tokenizer", "decompound_mode": "mixed"}},
+      "analyzer": {
+        "korean": {"type": "custom", "tokenizer": "korean", "filter": ["nori_part_of_speech", "nori_readingform", "lowercase"]}
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "id": {"type": "keyword"},
+      "kind": {"type": "keyword"},
+      "title": {"type": "text", "analyzer": "korean", "fields": {"word": {"type": "text", "analyzer": "standard"}}},
+      "keywords": {"type": "text", "analyzer": "korean", "fields": {"word": {"type": "text", "analyzer": "standard"}}},
+      "markings": {"type": "keyword"}
+    }
+  }
+}
