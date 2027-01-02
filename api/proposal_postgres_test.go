@@ -135,6 +135,8 @@ func TestProposalsPostgres(t *testing.T) {
 		"바뀐_근거":       testEvidenceChanged,
 		"볼_수_없는_근거":   testEvidenceHidden,
 		"큰_근거":        testEvidenceSize,
+		"지난_제안":       testPastDecisions,
+		"못_보는_지난_제안":  testPastHidden,
 		"처리_중인_엔드포인트": testEndpointInProgress,
 		"기록의_링크":      testRecordLinks,
 		"볼_수_없는_링크":   testLinksHidden,

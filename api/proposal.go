@@ -105,7 +105,7 @@ func refuseProposal(ctx context.Context, w http.ResponseWriter, err error, log *
 }
 
 // Proposal은 GET /v1/proposals/{id}. 승인 게이트가 승인할 내용을 읽음.
-// viewer를 주면 그 사람이 볼 수 있는 만큼 근거의 값을 더함. 없으면 응답이 전과 같음.
+// viewer를 주면 그 사람이 볼 수 있는 만큼 근거의 값과 지난 제안을 더함. 없으면 응답이 전과 같음.
 func Proposal(db *pgxpool.Pool, subjects Subjects, set defs.Set, keys map[string][]reqauth.Key, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := signedBody(w, r, keys, proposalReader, maxProposalBody); !ok {
@@ -126,11 +126,12 @@ func Proposal(db *pgxpool.Pool, subjects Subjects, set defs.Set, keys map[string
 		var out struct {
 			proposals.Proposal
 			Evidence []evidence `json:"evidence,omitzero"`
+			Past     []past     `json:"past,omitzero"`
 		}
 		var err error
 		out.Proposal, err = proposals.Read(ctx, db, id)
 		if err == nil && asked {
-			out.Evidence, err = evidenceFor(ctx, subjects, set, viewers[0], out.EvidenceRefs, out.HistoryFrom)
+			out.Evidence, out.Past, err = viewedBy(ctx, subjects, set, viewers[0], out.Proposal)
 		}
 		switch {
 		case errors.Is(err, proposals.ErrNotFound):
