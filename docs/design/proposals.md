@@ -319,7 +319,10 @@ bot-guard는 `dismiss_review_comment`를 실행하기 직전에 `GET /v1/reviews
 - bot-approval은 `APPROVAL_SHOW_EVIDENCE=true`일 때만 `viewer`를 보내고 `past`는 아직 읽지 않음. 읽기 전까지 승인자는 지난 제안을 보지 못함
 - 대상에 색인이 없어 지난 제안을 찾는 시간은 제안의 수에 비례함. 제안 10만 개에서 응답이 0.1초 남짓이었음(기한은 1초)
 - 첨부의 내용을 승인자와 실행기에 넘기는 길이 없음. 승인 문서에는 해시만 있음
-- bot-approval과 bot-guard에는 아직 결정과 실행 결과를 보내는 코드가 없음. 형식은 이 문서가 처음 정한 것임. 보내기 전까지 제안은 `pending`으로 남고 `IpBlock`과 `Mute`가 만들어지지 않음
+- 결정과 `guard`의 실행 결과는 보내는 쪽에서 켜야 옴. 둘 다 기본은 보내지 않음. 끈 동안의 기록은 보내는 쪽의 DB에 남고, 켜면 밀린 것부터 옴
+  - 결정: bot-approval의 `APPROVAL_SEND_DECISIONS=true`. 시작할 때, 클릭 뒤, 30초마다 보냄. 끄면 거절하거나 서명한 제안도 실행 결과가 오기 전까지 여기서는 `pending`임
+  - 실행 결과: bot-guard 설정의 `[exec.ontology]`(`base_url`, `key_file`). 실행이 끝날 때 한 번 보내고, 못 보낸 것은 `bot-guard exec report`를 주기적으로 불러야 옴. 오지 않으면 실행에 성공한 제안도 `pending`이나 `approved`로 남고 `IpBlock`과 `Mute`가 만들어지지 않음
+  - 보낸 것을 400, 404, 409, 413의 정해진 코드로 거부하면 보내는 쪽이 다시 보내지 않음. 원인을 고친 뒤 사람이 다시 보내게 해야 함
 - 실행기가 실행 전에 거부한 일(만료, 커밋 불일치)은 받지 않음. 제안은 `approved`로 남아 대상의 상한에 듦
 - 사람이 확정한 성공에도 `ontology_edits`를 그대로 적용하므로 `block_ip`가 만드는 `IpBlock.readback_ok`는 참임. 되읽은 것인지는 `Execution.readback_ok`로 봄
 - `reason`에 적은 글은 표지로 가리지 않음. 근거에 적지 않은 객체의 내용을 봇이 이유에 옮기면 제안을 볼 수 있는 사람이 모두 봄
