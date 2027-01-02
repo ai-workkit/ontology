@@ -491,6 +491,7 @@ paths:
       summary: 승인 게이트의 결정 기록
       description: |
         승인 게이트가 승인, 거절, 서명, 실패를 하나씩 보냄. 같은 결정을 다시 보내도 한 번만 기록함. 규칙은 docs/design/proposals.md 「승인 기록」.
+        이유만 다른 거절을 다시 보내도 200이고 처음에 기록한 이유가 남음.
       parameters:
         - {name: id, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'}}
         - {name: X-Ai-Workkit-Caller, in: header, required: true, schema: {const: approval}}
@@ -502,7 +503,9 @@ paths:
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Decision'}
-            example: {kind: approval, actor: 'person:123', role: security-approver, at: 1800000000}
+            examples:
+              approval: {value: {kind: approval, actor: 'person:123', role: security-approver, at: 1800000000}}
+              rejected: {value: {kind: rejected, actor: 'person:123', role: security-approver, refusal: wrong_target, at: 1800000000}}
       responses:
         '200':
           description: 기록함. 이미 기록한 것이면 바뀌는 것이 없음
@@ -848,7 +851,7 @@ components:
         kind: {enum: [approval, signed, rejected, failed], description: 'signed는 승인 수가 차서 승인 문서를 발급함, failed는 서명이나 전달에 실패함'}
         actor: {type: string, description: '결정한 사람 person:<id>. approval과 rejected에 필수. 정책 승인이면 policy:<액션>@<버전>'}
         role: {type: string, description: 클릭할 때 확인한 역할. 사람의 결정에 필수}
-        refusal: {type: string, pattern: '^[a-z][a-z0-9_]{0,63}$', description: failed에만 적는 이유의 코드}
+        refusal: {type: string, pattern: '^[a-z][a-z0-9_]{0,63}$', description: '이유의 코드. failed에는 필수. rejected에는 없어도 되고, 있으면 wrong_target, weak_evidence, already_done, not_needed, bad_timing, other 가운데 하나. 나머지 kind에는 적지 않음'}
         at: {type: integer, description: 일어난 때. 유닉스 초}
     Execution:
       type: object
@@ -879,7 +882,7 @@ components:
       properties:
         proposal_id: {type: string}
         status: {enum: [pending, approved, refused, rejected, expired, executed, failed]}
-        refusal: {type: string, description: 거부하거나 실패한 이유의 코드. 없으면 필드가 없음}
+        refusal: {type: string, description: 거부하거나 거절하거나 실패한 이유의 코드. 없으면 필드가 없음}
         requested_by: {type: string, description: '제안한 봇(bot:<id>)'}
         on_behalf_of: {type: string, description: '봇에게 요청한 사람(person:<id>). 예약 실행처럼 사람이 없으면 빈 글자'}
         expires_at: {type: integer, description: 승인의 기한. 유닉스 초. 기한이 없으면 필드가 없음}

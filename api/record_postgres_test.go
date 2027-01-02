@@ -9,12 +9,14 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/ai-workkit/bot-approval/reqauth"
+	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
@@ -106,6 +108,111 @@ func testRecordRejection(e proposalEnv) {
 	other := e.propose(block("203.0.112.0/24", nil), nil).ProposalID
 	e.decide(other, `200 {"status":"failed"}`, map[string]any{"kind": "failed", "refusal": "sign_failed", "at": finished})
 	e.equal("실패", e.one("SELECT concat_ws(' ', status, refusal, actor) FROM proposal_event WHERE proposal = $1", "proposal:"+other), "failed sign_failed svc:approval")
+}
+
+func reject(who, refusal string) map[string]any {
+	d := map[string]any{"kind": "rejected", "actor": who, "role": "security-approver", "at": finished}
+	if refusal != "" {
+		d["refusal"] = refusal
+	}
+	return d
+}
+
+func testRecordRefusal(e proposalEnv) {
+	const rejected = `200 {"status":"rejected"}`
+	event := func(id string) string {
+		e.Helper()
+		return e.one("SELECT string_agg(concat_ws(' ', status, coalesce(refusal, '-'), actor), ', ') FROM proposal_event WHERE proposal = $1", "proposal:"+id)
+	}
+	for i, code := range []string{"wrong_target", "weak_evidence", "already_done", "not_needed", "bad_timing", "other"} {
+		id := e.propose(block(fmt.Sprintf("203.0.113.%d/32", i), nil), nil).ProposalID
+		e.decide(id, rejected, reject("person:2", code))
+		e.equal(code, event(id), "rejected "+code+" person:2")
+	}
+
+	id := e.propose(block("203.0.113.100/32", nil), nil).ProposalID
+	if got := e.save(id, "decisions", "approval", reject("person:2", "typo")); !strings.HasPrefix(got, `400 {"code":"bad_request","reason":"`) {
+		e.Errorf("모르는 이유: %s", got)
+	}
+	e.count("obj_approval WHERE proposal = $1", "0", "proposal:"+id)
+	// 다시 온 결정도, 이유만 다른 결정도 처음 기록을 바꾸지 않음
+	e.decide(id, rejected, reject("person:2", "bad_timing"))
+	e.decide(id, rejected, reject("person:2", "bad_timing"))
+	e.decide(id, rejected, reject("person:2", "other"))
+	e.decide(id, rejected, reject("person:2", ""))
+	e.decide(id, rejected, reject("person:3", "not_needed"))
+	e.equal("처음 이유", event(id), "rejected bad_timing person:2")
+	e.equal("거절한 사람", e.one("SELECT string_agg(approver, ' ' ORDER BY approver) FROM obj_approval WHERE proposal = $1", "proposal:"+id), "person:2 person:3")
+
+	// 이유 없이 기록한 거절에 이유를 나중에 채우지 않음
+	old := e.propose(block("203.0.113.101/32", nil), nil).ProposalID
+	e.decide(old, rejected, reject("person:2", ""))
+	e.decide(old, rejected, reject("person:2", "other"))
+	e.equal("이유 없는 거절", event(old), "rejected - person:2")
+}
+
+// 거절 이유를 세는 질의는 문서에 있는 것을 그대로 실행함.
+func testCountRefusals(e proposalEnv) {
+	text, err := os.ReadFile("../docs/design/proposals.md")
+	if err != nil {
+		e.Fatal(err)
+	}
+	_, section, _ := strings.Cut(string(text), "\n## 거절 이유 세기\n")
+	_, query, _ := strings.Cut(section, "```sql\n")
+	query, _, found := strings.Cut(query, "```")
+	if !found {
+		e.Fatal("문서에 거절 이유를 세는 질의가 없음")
+	}
+	n := 0
+	ended := func(action, by, status, refusal, at string) {
+		n++
+		id := fmt.Sprintf("count-%d", n)
+		e.exec(`INSERT INTO obj_proposal (id, source_system, source_version, observed_at, markings, action_type, action_type_version, params, reason, requested_by)
+			VALUES ('proposal:' || $1, 'action', '1', now(), '{}', $2, '1', '{}', '이유', $3)`, id, action, by)
+		e.exec("INSERT INTO proposal_event (id, proposal, status, refusal, actor, occurred_at) VALUES ('proposal_event:' || $1, 'proposal:' || $1, $2, nullif($3, ''), 'person:2', $4)", id, status, refusal, at)
+	}
+	ended("block_ip", "bot:a", "rejected", "wrong_target", "2026-12-21T00:00:00Z") // 월요일
+	ended("block_ip", "bot:a", "rejected", "wrong_target", "2026-12-27T23:59:59Z")
+	ended("block_ip", "bot:a", "rejected", "wrong_target", "2026-12-28T00:00:00Z")
+	ended("block_ip", "bot:a", "rejected", "other", "2026-12-28T00:00:00Z")
+	ended("block_ip", "bot:b", "rejected", "", "2026-12-28T00:00:00Z")
+	ended("mute_alert", "bot:b", "rejected", "other", "2026-12-28T00:00:00Z")
+	ended("block_ip", "bot:a", "failed", "sign_failed", "2026-12-28T00:00:00Z")
+	ended("block_ip", "bot:a", "refused", "limit:per_day", "2026-12-28T00:00:00Z")
+	ended("block_ip", "person:9", "rejected", "other", "2026-12-28T00:00:00Z") // 사람별로는 세지 않음
+	// 끝난 뒤에 온 거절은 제안을 끝낸 것이 아님
+	e.exec("INSERT INTO proposal_event (id, proposal, status, refusal, actor, occurred_at) VALUES ('proposal_event:late', 'proposal:count-7', 'rejected', 'other', 'person:2', '2026-12-28T00:00:00Z')")
+
+	conn, err := e.admin.Acquire(e.Context())
+	if err != nil {
+		e.Fatal(err)
+	}
+	defer conn.Release()
+	for _, zone := range []string{"UTC", "America/Los_Angeles"} {
+		if _, err := conn.Exec(e.Context(), "SELECT set_config('TimeZone', $1, false)", zone); err != nil {
+			e.Fatal(err)
+		}
+		rows, err := conn.Query(e.Context(), query)
+		if err != nil {
+			e.Fatal(err)
+		}
+		lines, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (string, error) {
+			values, err := row.Values()
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("%s %v", values[0].(time.Time).Format(time.DateOnly), values[1:]), nil
+		})
+		if err != nil {
+			e.Fatal(err)
+		}
+		e.equal(zone, strings.Join(lines, "\n"), strings.Join([]string{
+			"2026-12-28 [block_ip a other 1]", "2026-12-28 [block_ip a wrong_target 1]", "2026-12-28 [block_ip b - 1]", "2026-12-28 [mute_alert b other 1]",
+			"2026-12-21 [block_ip a wrong_target 2]"}, "\n"))
+	}
+	if _, err := conn.Exec(e.Context(), "RESET TimeZone"); err != nil {
+		e.Fatal(err)
+	}
 }
 
 func testRecordExecution(e proposalEnv) {

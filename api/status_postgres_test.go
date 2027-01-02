@@ -71,6 +71,10 @@ func testProposalStatus(e proposalEnv) {
 	check(a, `200 {"proposal_id":"ID","status":"rejected","expires_at":T}`)
 
 	a = propose()
+	e.decide(a.ProposalID, `200 {"status":"rejected"}`, reject("person:2", "weak_evidence"))
+	check(a, `200 {"proposal_id":"ID","status":"rejected","refusal":"weak_evidence","expires_at":T}`)
+
+	a = propose()
 	e.exec("INSERT INTO proposal_event (id, proposal, status, actor, occurred_at) VALUES ('proposal_event:x', 'proposal:' || $1, 'expired', 'svc:approval', now())", a.ProposalID)
 	check(a, `200 {"proposal_id":"ID","status":"expired","expires_at":T}`)
 

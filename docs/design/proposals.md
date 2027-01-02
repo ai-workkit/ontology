@@ -151,7 +151,7 @@
 |---|---|---|
 | `approval` | `Approval`(`approve`)과 `approval_of` | 그대로 |
 | `signed` | 사건 `approved` | `approved` |
-| `rejected` | `Approval`(`reject`)과 `approval_of`, 사건 `rejected` | `rejected` |
+| `rejected` | `Approval`(`reject`)과 `approval_of`, 사건 `rejected`와 `refusal`(아래 「거절 이유」) | `rejected` |
 | `failed` | 사건 `failed`와 `refusal`(`sign_failed` 등) | `failed` |
 
 - 승인자는 `person:<id>`나 정책 승인의 `policy:<액션>@<버전>`. 사람이면 클릭할 때 확인한 `role`이 필수
@@ -159,6 +159,43 @@
 - 순서가 바뀌어 와도 받음. 끝난 상태는 뒤에 온 사건이 바꾸지 않음(`object-store.md` 「액션 기록의 연쇄」)
 - 접수 때 거부한 제안의 결정은 409
 - 클릭이 거부된 일(`self_approval` 등)은 제안의 상태를 바꾸지 않아 받지 않음. bot-record에 남음
+
+### 거절 이유
+
+`rejected`의 `refusal`은 아래 코드만 받고 `proposal_event.refusal`에 남김
+
+| 코드 | 뜻 |
+|---|---|
+| `wrong_target` | 대상이 틀림 |
+| `weak_evidence` | 근거가 틀리거나 모자람 |
+| `already_done` | 이미 처리함 |
+| `not_needed` | 필요 없음 |
+| `bad_timing` | 지금은 안 됨 |
+| `other` | 그 밖 |
+
+- 선택 값임. 이유를 묻지 않는 옛 카드와 옛 게이트의 거절은 이유 없이 기록함
+- 모르는 코드는 400 `bad_request`이고 아무것도 기록하지 않음. 자유 글은 받지 않음. 개인정보나 지시문이 섞일 수 있음
+- 처음에 기록한 이유가 남음. 같은 결정이 다시 오거나, 코드만 다른 결정이 오거나, 이유 없이 기록한 뒤에 이유가 와도 200이고 바뀌는 것이 없음. 액션 기록은 고칠 수 없고, 제안은 처음 거절에서 이미 끝남. 409로 답하지 않는 이유: 게이트는 모르는 409를 다시 보내므로 그 제안의 다음 결정이 막힘
+- 이 값을 모르는 판의 온톨로지는 400으로 답하고, 게이트는 400을 받은 결정을 다시 보내지 않음. 온톨로지를 먼저 배포한 뒤에 게이트가 이유를 보내야 함
+
+## 거절 이유 세기
+
+봇의 제안이 왜 거절됐는지 주, 액션, 봇, 이유마다 셈. DB의 superuser로 실행함(`docs/runbooks/README.md` 「명령 준비」)
+
+```sql
+-- ontology
+SELECT date_trunc('week', v.occurred_at AT TIME ZONE 'UTC')::date AS week, p.action_type, substr(p.requested_by, length('bot:') + 1) AS bot,
+       coalesce(v.refusal, '-') AS refusal, count(*)
+  FROM proposal_event v JOIN obj_proposal p ON p.id = v.proposal AND p.status = v.status
+ WHERE v.status = 'rejected' AND starts_with(p.requested_by, 'bot:')
+ GROUP BY 1, 2, 3, 4 ORDER BY 1 DESC, 2, 3, 4
+```
+
+- `week`는 UTC 월요일. `-`는 이유 없이 거절한 것
+- 거절한 사람과 요청한 사람은 넣지 않음. 사람을 평가하는 자료가 아님
+- 비공개 저장소의 제안도 셈. 결과에는 액션, 봇, 코드, 수만 있음
+- 하루 수 API에 넣지 않은 이유: 이 API의 응답에는 봇 이름과 수만 나간다고 정했고(`daily-counts.md`), 제안한 날로 세므로 거절한 주와 맞지 않음
+- 저장된 질의로 만들지 않은 이유: 저장된 질의는 객체만 읽고 묶어 세지 못함. 이유는 객체가 아닌 `proposal_event`에 있음
 
 ## 실행 기록
 
@@ -192,7 +229,7 @@
 | `pending` | 승인을 기다림 | 바뀜 |
 | `approved` | 승인 문서에 서명함. 실행을 기다림 | 바뀜 |
 | `refused` | 접수 때 거부함. 이유는 `refusal` | 끝 |
-| `rejected` | 승인자가 거절함 | 끝 |
+| `rejected` | 승인자가 거절함. 고른 이유는 `refusal`. 이유 없이 거절했으면 필드가 없음 | 끝 |
 | `expired` | 기한이 지났다고 기록함 | 끝 |
 | `executed` | 실행에 성공함 | 끝 |
 | `failed` | 서명이나 실행에 실패함. 이유는 `refusal`. `execution`이 없으면 실행 전에 실패한 것임 | 끝 |

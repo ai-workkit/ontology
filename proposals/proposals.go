@@ -322,7 +322,7 @@ func readOpen(ctx context.Context, tx pgx.Tx, id string) (Proposal, error) {
 type State struct {
 	ID          string  `json:"proposal_id"`
 	Status      string  `json:"status"`
-	Refusal     string  `json:"refusal,omitempty"` // 거부하거나 실패한 이유의 코드
+	Refusal     string  `json:"refusal,omitempty"` // 거부하거나 거절하거나 실패한 이유의 코드
 	RequestedBy string  `json:"requested_by"`
 	OnBehalfOf  string  `json:"on_behalf_of"` // 사람이 요청하지 않았으면 빈 글자
 	ExpiresAt   int64   `json:"expires_at,omitempty"`
