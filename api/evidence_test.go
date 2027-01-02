@@ -7,6 +7,15 @@ import (
 	"ontology/authz"
 )
 
+func TestPastFilters(t *testing.T) {
+	subject := authz.Subject{}
+	for _, alias := range []string{"p", "x", "o"} {
+		if sql := pastSQL(subject); !strings.Contains(sql, " AND "+subject.Filter(alias, 1)) {
+			t.Errorf("%s에 표지의 거름이 없음: %s", alias, sql)
+		}
+	}
+}
+
 // 정책과 Subject.Filter가 같은 규칙이라 하나를 빼도 DB 테스트는 그대로임. 문장에 거름이 있는지 따로 봄.
 func TestEvidenceFilters(t *testing.T) {
 	set := definitions(t)

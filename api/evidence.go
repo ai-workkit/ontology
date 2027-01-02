@@ -15,6 +15,7 @@ import (
 
 	"ontology/authz"
 	"ontology/defs"
+	"ontology/proposals"
 )
 
 // 승인 게이트의 클라이언트가 256KiB를 넘는 응답을 버리므로 근거의 값을 그 안에 들게 줄임.
@@ -47,30 +48,32 @@ type evidence struct {
 // values는 속성의 값. 볼 수 없거나 지워졌으면 nil.
 type values map[string]jsontext.Value
 
-// evidenceFor는 refs의 지금 값과 at의 값을 viewer에게 보이는 만큼 refs의 순서로 돌려줌.
-func evidenceFor(ctx context.Context, subjects Subjects, set defs.Set, viewer string, refs []string, at time.Time) ([]evidence, error) {
-	found := map[string]evidence{}
+// viewedBy는 viewer에게 보이는 만큼의 근거와 지난 제안. 근거는 제안에 적은 순서이고 지금 값과 제안한 때의 값을 담음.
+func viewedBy(ctx context.Context, subjects Subjects, set defs.Set, viewer string, p proposals.Proposal) ([]evidence, []past, error) {
+	found, before := map[string]evidence{}, []past{}
 	err := subjects.As(ctx, viewer, func(tx pgx.Tx, s authz.Subject) error {
 		if err := limitStatements(ctx, tx); err != nil {
 			return err
 		}
 		ids := map[string][]string{}
-		for _, ref := range refs {
+		for _, ref := range p.EvidenceRefs {
 			ids[set.TypeOf(ref)] = append(ids[set.TypeOf(ref)], ref)
 		}
 		delete(ids, "") // 제안한 뒤 정의에서 없어진 유형
 		for _, name := range slices.Sorted(maps.Keys(ids)) {
-			if err := readEvidence(ctx, tx, s, set.Objects[name], ids[name], at, found); err != nil {
+			if err := readEvidence(ctx, tx, s, set.Objects[name], ids[name], p.HistoryFrom, found); err != nil {
 				return err
 			}
 		}
-		return nil
+		var err error
+		before, err = readPast(ctx, tx, s, p)
+		return err
 	})
 	if err != nil && !errors.Is(err, authz.ErrUnknownSubject) {
-		return nil, err
+		return nil, nil, err
 	}
 	out, left := []evidence{}, maxEvidenceValues
-	for _, ref := range refs {
+	for _, ref := range p.EvidenceRefs {
 		e, ok := found[ref]
 		if !ok {
 			e = evidence{State: evidenceUnavailable, Changed: []string{}, Omitted: []string{}}
@@ -78,7 +81,7 @@ func evidenceFor(ctx context.Context, subjects Subjects, set defs.Set, viewer st
 		left = e.compare(left)
 		out = append(out, e)
 	}
-	return out, nil
+	return out, before, nil
 }
 
 // evidenceSQL은 유형 하나의 근거를 읽는 문장. 매개변수는 표지, ID들, 제안한 시각.

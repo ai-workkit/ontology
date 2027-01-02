@@ -1,11 +1,11 @@
 # 제안 API
 
-봇이 낸 변경 제안을 받아 정의에 맞는지 보고, 기록하고, 승인 게이트(bot-approval)에 접수시킴. 승인과 실행의 결과도 받아 기록함. 형식은 `api/openapi.yaml`, 코드는 `proposals/`, `api/proposal.go`, `api/record.go`, `api/review.go`.
+봇이 낸 변경 제안을 받아 정의에 맞는지 보고, 기록하고, 승인 게이트(bot-approval)에 접수시킴. 승인과 실행의 결과도 받아 기록함. 형식은 `api/openapi.yaml`, 코드는 `proposals/`, `api/proposal.go`, `api/past.go`, `api/record.go`, `api/review.go`.
 
 | 경로 | 부르는 쪽 | 하는 일 |
 |---|---|---|
 | `POST /v1/proposals` | `propose` 범위의 봇 토큰(wltoken.v1) | 제안을 기록하고 접수시킴. 승인 카드를 돌려줌 |
-| `GET /v1/proposals/{id}` | `approval`의 서명 | 승인할 내용. 형식은 bot-approval `docs/gate-api.md` 「제안 API 응답 형식」 |
+| `GET /v1/proposals/{id}` | `approval`의 서명 | 승인할 내용. `viewer`를 주면 근거의 값과 지난 제안도 줌. 형식은 bot-approval `docs/gate-api.md` 「제안 API 응답 형식」 |
 | `GET /v1/proposals/{id}/status` | `bot-runtime`의 서명 | 끝난 제안까지 지금 상태. 내용과 승인자는 주지 않음 |
 | `GET /v1/proposals/{id}/sign-check` | `approval`의 서명 | 서명 직전에 다시 본 규칙과 대상의 지금 커밋 |
 | `POST /v1/proposals/{id}/decisions` | `approval`의 서명 | 승인 게이트의 결정 하나를 기록함 |
@@ -111,6 +111,32 @@
 - `omitted`는 값을 넣지 않은 속성. 가림 속성(도구 ID, 작성자 로그인)과 1KiB를 넘는 값, 값의 합이 128KiB를 넘은 뒤의 속성. bot-approval의 클라이언트가 256KiB를 넘는 응답을 버리기 때문. 큰 값도 달라졌는지는 `changed`로 알 수 있음
 - `viewer`가 없으면 응답이 전과 같음. 접수와 서명은 근거를 쓰지 않으므로 붙이지 않음
 - `viewer`가 `person:`으로 시작하지 않거나 둘이면 400. 근거를 읽지 못하면 제안도 돌려주지 않고 503
+
+### 같은 대상의 지난 제안
+
+`viewer`를 주면 응답에 `past`도 더함. 액션과 대상(`target_ref`)이 이 제안과 같은 끝난 제안을 최근에 끝난 것부터 5개까지 줌. 코드는 `api/past.go`
+
+```json
+"past": [
+  {"ended_at": 1800000900, "status": "executed", "execution": {"result": "succeeded", "readback_ok": true}, "outcomes": [{"kind": "wrong_block", "value": true}]},
+  {"ended_at": 1800000000, "status": "rejected", "refusal": "wrong_target", "outcomes": []}
+]
+```
+
+| 필드 | 값 |
+|---|---|
+| `ended_at` | 그 상태가 된 때(`proposal_event.occurred_at`). 유닉스 초 |
+| `status` | `rejected`, `expired`, `executed`, `failed` |
+| `refusal` | 거절하거나 실패한 이유의 코드. 없으면 필드가 없음 |
+| `execution` | 실행 결과. 실행하지 않고 끝났으면 필드가 없음 |
+| `outcomes` | 나중에 맞았는지의 판정(`outcomes.md`). 없으면 빈 목록. 아직 판정하지 않은 것과 `viewer`가 볼 수 없는 것을 구분하지 않으므로 「맞았음」으로 읽으면 안 됨 |
+
+- 요청자, 승인자, 거절한 사람, 제안 ID, 파라미터, 이유 글은 주지 않음. 사람별로 세지도 않음. 사람을 평가하는 자료가 아님
+- `viewer`가 지금 볼 수 있는 제안과 판정만 나옴. 볼 수 없는 것은 있다는 것도 알리지 않음. 모르는 사람과 퇴사자에게는 빈 목록
+- 게이트는 근거의 값처럼 `viewer`에게만 보이는 자리에 씀
+- 접수 때 거부한 제안(`refused`)은 뺌. 승인자에게 간 적이 없고, 봇이 대상의 상한에 닿아 되풀이하면 다섯 자리를 모두 차지함
+- 만료를 기록하는 쪽이 아직 없어 기한만 지난 제안은 나오지 않음(「런타임이 읽는 상태」)
+- 새로 만드는 액션의 대상은 만들 자리임. `create_issue`와 `open_pr`는 같은 저장소의 지난 제안이 나오고, 같은 이슈나 PR이라는 뜻이 아님
 
 ## 서명 직전 확인
 
@@ -290,7 +316,8 @@ bot-guard는 `dismiss_review_comment`를 실행하기 직전에 `GET /v1/reviews
 - 서명 단계의 검증은 게이트가 「서명 직전 확인」을 부르도록 켠 액션에서만 돎
 - 서명 직전 확인의 `stale`은 읽은 객체만 봄. 겹치는 차단이나 열린 장애가 수집되지 않아 없는 것은 알아채지 못함
 - `bound_sha`가 있는 제안은 게이트가 `bound_sha_unsupported`로 거부함. `post_review_comment`는 게이트가 지원할 때까지 접수되지 않음
-- bot-approval은 아직 `viewer`를 보내지 않음. 보내기 전까지 승인자는 근거의 값을 보지 못함
+- bot-approval은 `APPROVAL_SHOW_EVIDENCE=true`일 때만 `viewer`를 보내고 `past`는 아직 읽지 않음. 읽기 전까지 승인자는 지난 제안을 보지 못함
+- 대상에 색인이 없어 지난 제안을 찾는 시간은 제안의 수에 비례함. 제안 10만 개에서 응답이 0.1초 남짓이었음(기한은 1초)
 - 첨부의 내용을 승인자와 실행기에 넘기는 길이 없음. 승인 문서에는 해시만 있음
 - bot-approval과 bot-guard에는 아직 결정과 실행 결과를 보내는 코드가 없음. 형식은 이 문서가 처음 정한 것임. 보내기 전까지 제안은 `pending`으로 남고 `IpBlock`과 `Mute`가 만들어지지 않음
 - 실행기가 실행 전에 거부한 일(만료, 커밋 불일치)은 받지 않음. 제안은 `approved`로 남아 대상의 상한에 듦
