@@ -43,6 +43,9 @@ var (
 	nameValue  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$`)
 )
 
+// refusalReasons는 사람이 거절할 때 고르는 이유. 뜻은 docs/design/proposals.md 「거절 이유」에 있음.
+var refusalReasons = []string{"wrong_target", "weak_evidence", "already_done", "not_needed", "bad_timing", "other"}
+
 // createdMarkings는 제안의 표지를 물려받지 않는 유형. architecture.md 「표지」가 IpBlock을 security로 정함.
 // 제안의 표지를 붙이면 차단 목록과 대조하는 svc:reconcile-ops가 읽지 못함.
 var createdMarkings = map[string][]string{"IpBlock": {"security"}}
@@ -76,7 +79,7 @@ type Decision struct {
 	Kind    string `json:"kind"`    // approval, signed, rejected, failed
 	Actor   string `json:"actor"`   // approval과 rejected의 person:<id>. 정책 승인이면 policy:<액션>@<버전>
 	Role    string `json:"role"`    // 클릭할 때 확인한 역할
-	Refusal string `json:"refusal"` // failed의 이유
+	Refusal string `json:"refusal"` // failed와 rejected의 이유. 이유를 묻지 않는 옛 카드의 거절에는 없음
 	At      int64  `json:"at"`
 }
 
@@ -93,10 +96,10 @@ func (d Decision) check() error {
 		}
 		return invalid("approval에는 사람의 actor와 role, 또는 정책의 actor만 적음")
 	case "rejected":
-		if person && codeOrDash(d.Role) && d.Refusal == "" {
+		if person && codeOrDash(d.Role) && (d.Refusal == "" || slices.Contains(refusalReasons, d.Refusal)) {
 			return nil
 		}
-		return invalid("rejected에는 사람의 actor와 role만 적음")
+		return invalid("rejected에는 사람의 actor와 role, 정해진 refusal만 적음")
 	case "signed":
 		if d.Actor == "" && d.Role == "" && d.Refusal == "" {
 			return nil

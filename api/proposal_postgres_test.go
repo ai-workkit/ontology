@@ -116,6 +116,8 @@ func TestProposalsPostgres(t *testing.T) {
 		"못_쓰는_접속":     testProposalUnprotected,
 		"승인의_기록":      testRecordDecisions,
 		"거절의_기록":      testRecordRejection,
+		"거절의_이유":      testRecordRefusal,
+		"거절_이유_세기":    testCountRefusals,
 		"제안의_상태":      testProposalStatus,
 		"제안을_기록한_때":   testProposalRecordedAt,
 		"서명_직전_확인":    testSignCheck,
